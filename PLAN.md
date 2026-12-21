@@ -1,6 +1,6 @@
 # PLAN: drawsome — MVP (multiplayer drawing & guessing game)
 
-> Model budget: 19 steps, sized for Qwen4-35B-A3B UD-IQ3_XXS (small context) — each step touches at most 1 file (plus ≤2 Reads) and 1 logical unit (one module, one CSS concern, one screen).
+> Model budget: 21 steps (19 base + 2 splits: 7a/7b, 15a/15b), sized for Qwen4-35B-A3B UD-IQ3_XXS (small context) — each step touches at most 1 file (plus ≤2 Reads) and 1 logical unit (one module, one CSS concern, one screen).
 > Context rule: each step may read **only** the files listed under "Reads".
 > Progress mode: **status-fields** (single session) — Status fields are the truth for resume; commits are per-step ledger.
 > Kickoff parameters: Model Qwen4-35B-A3B UD-IQ3_XXS via local provider; commits per-step; checkpoints every step; capabilities vision:no browser:no network:yes — no visual verification, acceptance is structural (grep / node / curl / code review).
@@ -10,7 +10,11 @@
 
 ## Assumptions (locked decisions — non-negotiable on resume)
 - **6 turns total (3 draws per player), 60s per turn, roles swap every turn** — rejected 10+ round marathons (FAILED for anonymous quick-match: no persistence means a long game is unfinishable; short games are the verified recipe for ephemeral pairing).
-- **One 60s timer per turn shared by draw+guess; a correct guess ends the turn early** — rejected separate draw/guess timers (FAILED to justify: extra config surface, no gameplay gain; single shared timer is the verified recipe).
+- **Selectable turn timer: 30s / 60s / 90s / 210s / unlimited (no time limit), default 60s; one timer per turn shared by draw+guess; a correct guess ends the turn early. Changes apply only to the NEXT game — the server stores the preference per connection and applies it when that player's next game starts (settable before matchmaking or anytime)** — rejected fixed 60s timer (FAILED: user decision to make it selectable), rejected separate draw/guess timers (FAILED: extra config surface, no gameplay gain), rejected mid-game timer changes (FAILED: exploitable clock manipulation; next-game-only is the verified recipe).
+- **Timer preference is server-side state: in-memory Map keyed by socket.id (no persistence), stored, rate-limited, and applied by the server** — rejected client-only preference (localStorage) (FAILED: server must enforce the rate limit and apply at game start; client values are spoofable; server-side Map is the verified recipe).
+- **Punitive rate limit on `timer:set`, server-enforced per connection: 10 changes within a 30-second window → 1-minute ban on further changes; the next violation → 30-minute ban; further violations keep the 30-minute ban; client receives `timer:error` carrying the remaining ban seconds and displays it** — rejected soft/debounced limiting (FAILED: user explicitly chose punitive escalation; server-enforced per-connection ban with an error event is the verified recipe).
+- **Unlimited mode: no turn deadline; the drawer gets a "give up / reveal word" button that ends the turn with `guesserCorrect:false` and reveals the word to BOTH players** — rejected auto-advance timers in unlimited mode (FAILED: no deadline exists by definition) and rejected silent giveup (FAILED: the decision requires the word revealed to both so the game can continue).
+- **Timer selector lives in the lobby (both players); the game screen carries only a compact "applies to next game" timer-change control** — rejected a primary in-game selector (FAILED: lobby is the pre-game surface and matches next-game-only semantics; lobby selector is the verified recipe).
 - **No letter-reveal hints; word shown to guesser as underscores (length only)** — rejected timed hint policy (FAILED: unspecified in brief and debate-prone; length display is the verified minimum Draw Something behavior).
 - **~300 curated single-word lowercase English nouns embedded in `server/words.js`** — rejected remote word API (FAILED: offline/ephemeral requirement; embedded editable list is the verified recipe).
 - **Vanilla ESM frontend, zero build step; socket.io client loaded from server-served `/socket.io/socket.io.js`** — rejected bundler (esbuild/vite) (FAILED: contradicts user's "no build step" stack decision; server-served client script is the verified recipe).
@@ -65,10 +69,10 @@
 - **Summary:** —
 
 ## Step 4 — server/rules.js (pure rules engine)
-- **Goal:** Build the transport-independent rules engine: `RULES` config (TURN_SECONDS=60, TURNS=6, WORDS source), `createGame({words, seed})`, and pure functions `pickWord`, `applyGuess(state, text)`, `tick(state, now)`, `advance(state)` that handle scoring state, role swap, and `phase: 'playing'|'ended'` — no socket.io, no timers, no I/O.
+- **Goal:** Build the transport-independent rules engine: `RULES` config (`TIMER_OPTIONS: [30, 60, 90, 210]`, `DEFAULT_TIMER_SECONDS: 60`, `UNLIMITED: null`, `TURNS: 6`, WORDS source), `createGame({words, seed, timerSeconds})` (timerSeconds ∈ TIMER_OPTIONS or `null`; invalid/missing → default 60), and pure functions `pickWord`, `applyGuess(state, text)`, `tick(state, now)`, `advance(state)`, `giveUp(state)` that handle scoring state, role swap, and `phase: 'playing'|'ended'` — no socket.io, no timers, no I/O. In unlimited mode (`timerSeconds === null`) `tick` never expires a turn; `giveUp(state)` ends the current turn with `guesserCorrect: false`.
 - **Reads:** `server/words.js`
 - **Writes:** `server/rules.js`
-- **Acceptance:** node smoke (heredoc or `node --input-type=module -e ...`) creates a game, applies a correct guess → turn advances + roles swapped; `tick` past deadline → advances; after 6 turns `phase==='ended'`; wrong guess leaves state unchanged; prints `RULES OK`.
+- **Acceptance:** node smoke (heredoc or `node --input-type=module -e ...`) creates a game, applies a correct guess → turn advances + roles swapped; `tick` past deadline → advances; after 6 turns `phase==='ended'`; wrong guess leaves state unchanged; `createGame({timerSeconds: null})` → `tick` far past any deadline does NOT advance; `giveUp(state)` → turn ends with `guesserCorrect:false`; `RULES.TIMER_OPTIONS` deep-equals `[30,60,90,210]` and `RULES.DEFAULT_TIMER_SECONDS === 60`; prints `RULES OK`.
 - **Verify:** the node smoke command written into the step commit message
 - **Type:** IMPLEMENT
 - **Status:** TODO
@@ -85,21 +89,31 @@
 - **Summary:** —
 
 ## Step 6 — server/game.js (GameRoom: rules + timers + events)
-- **Goal:** Implement `GameRoom` binding `rules.js` state to real timers and an `onEvent(name, payload)` callback: `turn:start` (role, wordLength, round), word revealed only to drawer, `turn:end` (guesserCorrect, next roles), `game:end`; a player disconnect calls `abort()`.
+- **Goal:** Implement `GameRoom` binding `rules.js` state to real timers and an `onEvent(name, payload)` callback, constructed with a per-game timer config (`timerSeconds` passed in at game start — the connecting players' stored preference; `null` = unlimited → no timeout timer scheduled, `turn:start` carries `endsAt: null`): `turn:start` (role, wordLength, round, endsAt), word revealed only to drawer, `turn:end` (guesserCorrect, next roles, and `word` on giveup), `game:end`; `giveUp()` (called for the current drawer) ends the turn via `rules.giveUp` and emits `turn:end` with `guesserCorrect:false` + `word` to BOTH players; a player disconnect calls `abort()`.
 - **Reads:** `server/rules.js`
 - **Writes:** `server/game.js`
-- **Acceptance:** node check with fake `onEvent`: start → `turn:start` fired with wordLength = word length; drawer sends correct guess via rules → `turn:end` with `guesserCorrect:true`; simulated ticks to timeout also fire `turn:end`; disconnect fires `abort` and clears timers; prints `GAME OK`.
+- **Acceptance:** node check with fake `onEvent`: start → `turn:start` fired with wordLength = word length; drawer sends correct guess via rules → `turn:end` with `guesserCorrect:true`; simulated ticks to timeout also fire `turn:end`; game created with `timerSeconds: null` schedules no timeout (tick storm fires nothing) and `turn:start.endsAt === null`; `giveUp()` fires `turn:end` with `guesserCorrect:false` and the word delivered to both players' events; disconnect fires `abort` and clears timers; prints `GAME OK`.
 - **Verify:** the node check command
 - **Type:** IMPLEMENT
 - **Status:** TODO
 - **Summary:** —
 
-## Step 7 — server/handlers.js (socket event wiring)
-- **Goal:** Wire socket.io events to pairing/game per the Cross-step contract: inbound `profile:set`, `match:quick`, `room:create`, `room:join`, `game:draw`, `game:guess`; outbound `paired`, `room:created`, `turn:start`, `game:stroke`, `game:guess`, `turn:end`, `game:end`; guesses normalized + validated server-side via rules before broadcast.
+## Step 7a — server/handlers.js part 1 (timer preference store + punitive rate limiter)
+- **Goal:** Create `server/handlers.js` exporting `register(io)` with the timer preference layer only: per-connection in-memory Map (socket.id → seconds|null, applied when that player's next game starts; settable before matchmaking), and the `timer:set {seconds}` handler with the punitive server-enforced rate limiter — 10 changes within a 30-second window → 1-minute ban on further changes; the next violation → 30-minute ban; further violations keep the 30-minute ban (values from `RULES.TIMER_RATE_LIMIT`). Banned connections receive `timer:error {remainingSeconds}`; valid changes are stored only (never applied to a running game).
+- **Reads:** none
+- **Writes:** `server/handlers.js`
+- **Acceptance:** `node --input-type=module -e "import('./server/handlers.js').then(m=>console.log(typeof m.register))"` prints `function`; `grep -c "timer:set" server/handlers.js` ≥ 1 and `grep -c "timer:error" server/handlers.js` ≥ 1; code review: rolling 30s window counts changes, ban escalates 60s → 1800s and holds at 1800s, and no stored preference can affect a game already in progress.
+- **Verify:** the two commands above
+- **Type:** IMPLEMENT
+- **Status:** TODO
+- **Summary:** —
+
+## Step 7b — server/handlers.js part 2 (full event wiring + game:giveup)
+- **Goal:** Extend `server/handlers.js` with the rest of the Cross-step contract: inbound `profile:set`, `match:quick`, `room:create`, `room:join`, `game:draw`, `game:guess`, `game:giveup`; outbound `paired`, `room:created`, `turn:start`, `game:stroke`, `game:guess`, `turn:end`, `game:end`; guesses normalized + validated server-side via rules before broadcast; each new game is created with both players' stored timer preferences (next-game-only); `game:giveup` accepted only from the current drawer of an unlimited game and routed to `GameRoom.giveUp()`.
 - **Reads:** `server/game.js`, `server/pairing.js`
 - **Writes:** `server/handlers.js`
-- **Acceptance:** `node --input-type=module -e "import('./server/handlers.js').then(m=>console.log(typeof m.register))"` prints `function`; `grep -c "game:guess" server/handlers.js` ≥ 1 and `grep -c "match:quick" server/handlers.js` ≥ 1; code review: no guess accepted without server-side normalization.
-- **Verify:** the two commands above
+- **Acceptance:** `node --input-type=module -e "import('./server/handlers.js').then(m=>console.log(typeof m.register))"` prints `function`; `grep -c "game:guess" server/handlers.js` ≥ 1, `grep -c "match:quick" server/handlers.js` ≥ 1, `grep -c "game:giveup" server/handlers.js` ≥ 1; code review: no guess accepted without server-side normalization; giveup rejected for non-drawers and for timed games; new games read both players' stored timer preference.
+- **Verify:** the commands above
 - **Type:** IMPLEMENT
 - **Status:** TODO
 - **Summary:** —
@@ -115,10 +129,10 @@
 - **Summary:** —
 
 ## Step 9 — public/index.html (page structure)
-- **Goal:** Create the single HTML page: lobby screen (username input, country dropdown, quick-match button, room create/join UI) and game screen (canvas, color/size controls, guess input, feed, timer, round counter, screenshot button), loading `/socket.io/socket.io.js`, `css/tokens.css`, `css/app.css`, and `js/main.js` as a module.
+- **Goal:** Create the single HTML page: lobby screen (username input, country dropdown, quick-match button, room create/join UI, timer selector `<select id="timer-select">` with options 30/60/90/210/Unlimited and 60 selected by default) and game screen (canvas, color/size controls, guess input, feed, timer, round counter, screenshot button, plus a hidden `give-up / reveal word` button `<button id="giveup-btn">` shown only to the drawer in unlimited mode, and a compact next-game timer-change control), loading `/socket.io/socket.io.js`, `css/tokens.css`, `css/app.css`, and `js/main.js` as a module.
 - **Reads:** none
 - **Writes:** `public/index.html`
-- **Acceptance:** `grep -c 'id="screen-lobby"' public/index.html` = 1, same for `screen-game`, `canvas`, `guess-input`, `username-input`, `country-select`, `quick-match`, `room-code`; `grep -c 'socket.io/socket.io.js' public/index.html` ≥ 1; `grep -c 'type="module"' public/index.html` ≥ 1.
+- **Acceptance:** `grep -c 'id="screen-lobby"' public/index.html` = 1, same for `screen-game`, `canvas`, `guess-input`, `username-input`, `country-select`, `quick-match`, `room-code`, `timer-select`, `giveup-btn`; `grep -cE 'value="30"|value="60"|value="90"|value="210"' public/index.html` ≥ 4; `grep -c 'socket.io/socket.io.js' public/index.html` ≥ 1; `grep -c 'type="module"' public/index.html` ≥ 1; code review: timer option for unlimited maps to `null` and 60 is the preselected default.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
 - **Status:** TODO
@@ -165,20 +179,30 @@
 - **Summary:** —
 
 ## Step 14 — public/js/lobby.js (profile + pairing UI)
-- **Goal:** Implement lobby behavior: auto-detect country from `Intl.DateTimeFormat().resolvedOptions().timeZone` via `shared/countries.js`, populate the override dropdown from `COUNTRIES` (Palestine included), validate username, and wire quick-match / create-room / join-room buttons to net events.
+- **Goal:** Implement lobby behavior: auto-detect country from `Intl.DateTimeFormat().resolvedOptions().timeZone` via `shared/countries.js`, populate the override dropdown from `COUNTRIES` (Palestine included), validate username, wire quick-match / create-room / join-room buttons to net events, and wire the timer selector: on change emit `timer:set {seconds}` (`null` for Unlimited, next-game-only semantics noted in UI); on `timer:error {remainingSeconds}` show the remaining ban and disable the selector until it expires.
 - **Reads:** `shared/countries.js`, `public/js/net.js`
 - **Writes:** `public/js/lobby.js`
-- **Acceptance:** `grep -c "resolvedOptions().timeZone" public/js/lobby.js` ≥ 1; `grep -c "COUNTRIES" public/js/lobby.js` ≥ 1; `grep -cE "match:quick|room:create|room:join" public/js/lobby.js` ≥ 3; code review: manual dropdown selection overrides auto-detect.
+- **Acceptance:** `grep -c "resolvedOptions().timeZone" public/js/lobby.js` ≥ 1; `grep -c "COUNTRIES" public/js/lobby.js` ≥ 1; `grep -cE "match:quick|room:create|room:join" public/js/lobby.js` ≥ 3; `grep -c "timer:set" public/js/lobby.js` ≥ 1; `grep -c "timer:error" public/js/lobby.js` ≥ 1; code review: manual dropdown selection overrides auto-detect; selector defaults to 60 and is disabled while a ban is active.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
 - **Status:** TODO
 - **Summary:** —
 
-## Step 15 — public/js/game.js (drawing canvas + guesses)
-- **Goal:** Implement the game screen logic: pointer-event drawing that emits `game:draw` stroke segments, color/size pickers, guess input emitting `game:guess`, incoming stroke rendering, role-dependent UI (drawer sees word, guesser sees input), timer/round display hooks.
+## Step 15a — public/js/game.js part 1 (drawing + guesses + role UI)
+- **Goal:** Implement the game screen logic: pointer-event drawing that emits `game:draw` stroke segments, color/size pickers, guess input emitting `game:guess`, incoming stroke rendering, role-dependent UI (drawer sees word, guesser sees input), timer/round display hooks — `turn:start.endsAt === null` (unlimited) renders no countdown bar / shows "∞" instead.
 - **Reads:** `public/js/net.js`
 - **Writes:** `public/js/game.js`
-- **Acceptance:** `grep -c "pointerdown" public/js/game.js` ≥ 1; `grep -c "pointermove" public/js/game.js` ≥ 1; `grep -c "game:draw" public/js/game.js` ≥ 1; `grep -c "game:guess" public/js/game.js` ≥ 1; code review: local guess also lowercased/trimmed before send.
+- **Acceptance:** `grep -c "pointerdown" public/js/game.js` ≥ 1; `grep -c "pointermove" public/js/game.js` ≥ 1; `grep -c "game:draw" public/js/game.js` ≥ 1; `grep -c "game:guess" public/js/game.js` ≥ 1; code review: local guess also lowercased/trimmed before send; unlimited mode renders no countdown.
+- **Verify:** the grep commands above
+- **Type:** IMPLEMENT
+- **Status:** TODO
+- **Summary:** —
+
+## Step 15b — public/js/game.js part 2 (give-up button + timer-change control)
+- **Goal:** Extend `public/js/game.js`: wire `#giveup-btn` (visible to the drawer only while the game is unlimited) to emit `game:giveup`; add the compact game-screen timer-change control emitting `timer:set {seconds}` labelled "applies to next game"; handle the giveup `turn:end` word reveal (show the revealed word to both players).
+- **Reads:** `public/js/net.js`
+- **Writes:** `public/js/game.js`
+- **Acceptance:** `grep -c "game:giveup" public/js/game.js` ≥ 1; `grep -c "timer:set" public/js/game.js` ≥ 1; code review: giveup button hidden for the guesser and for timed games; timer control states next-game-only semantics.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
 - **Status:** TODO
@@ -195,20 +219,20 @@
 - **Summary:** —
 
 ## Step 17 — public/js/main.js (wiring)
-- **Goal:** Wire everything: import net/ui/lobby/game/screenshot, map every server event from the Cross-step contract to the right handler, start the connection on load, and hook the screenshot button.
+- **Goal:** Wire everything: import net/ui/lobby/game/screenshot, map every server event from the Cross-step contract to the right handler — including `timer:error` (surface remaining ban seconds) and the giveup `turn:end` word reveal — start the connection on load, and hook the screenshot button.
 - **Reads:** `public/js/net.js`, `public/js/game.js`
 - **Writes:** `public/js/main.js`
-- **Acceptance:** `grep -c "import" public/js/main.js` ≥ 5; `grep -cE "turn:start|game:stroke|game:guess|turn:end|game:end" public/js/main.js` ≥ 5; code review: no unhandled server event from the contract.
+- **Acceptance:** `grep -c "import" public/js/main.js` ≥ 5; `grep -cE "turn:start|game:stroke|game:guess|turn:end|game:end" public/js/main.js` ≥ 5; `grep -c "timer:error" public/js/main.js` ≥ 1; code review: no unhandled server event from the contract (incl. `timer:error`).
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
 - **Status:** TODO
 - **Summary:** —
 
 ## Step 18 — scripts/smoke.mjs (two-client smoke test)
-- **Goal:** Write a scripted smoke test using `socket.io-client` that spawns `node server/index.js`, connects two clients, profiles them, quick-matches, plays one full turn (drawer guesses via the guesser client) and asserts `turn:end` with `guesserCorrect:true`, then asserts the game reaches `game:end` after simulated fast turns (or aborts cleanly) — exiting non-zero on any failure.
+- **Goal:** Write a scripted smoke test using `socket.io-client` that spawns `node server/index.js`, connects two clients, profiles them, quick-matches, plays one full turn (drawer guesses via the guesser client) and asserts `turn:end` with `guesserCorrect:true`, then asserts the game reaches `game:end` after simulated fast turns (or aborts cleanly) — exiting non-zero on any failure. If cheap, add: (a) client A fires 11 `timer:set` in one second → assert a `timer:error {remainingSeconds > 0}` arrives; (b) a second game started with A's stored unlimited preference (`timer:set {seconds: null}` before matchmaking) → `turn:start.endsAt === null`, then A (drawer) emits `game:giveup` → assert `turn:end` with `guesserCorrect:false` and the word revealed to both.
 - **Reads:** `server/handlers.js`
 - **Writes:** `scripts/smoke.mjs`
-- **Acceptance:** `npm run smoke` exits 0 and prints `SMOKE PASS`.
+- **Acceptance:** `npm run smoke` exits 0 and prints `SMOKE PASS`; if the cheap extras were added, the script also covers timer:set rejection (`timer:error`) and the giveup flow.
 - **Verify:** `npm run smoke`
 - **Type:** IMPLEMENT
 - **Status:** TODO
@@ -227,10 +251,11 @@
 ## Cross-step notes
 - **Port:** 3000 everywhere. **Static routes:** `public/` at `/`, `shared/` at `/shared/` (client imports `shared/countries.js` as a module).
 - **Socket event contract (locked):**
-  - Client→server: `profile:set {username, countryCode}`, `match:quick`, `room:create`, `room:join {code}`, `game:draw {x, y, last: {x, y}|null, color, size}`, `game:guess {text}`.
-  - Server→client: `paired {you: {id, username, flag}, opponent: {username, flag}}`, `room:created {code}`, `turn:start {role: 'drawer'|'guesser', round, turns, wordLength, endsAt}`, `game:stroke {x, y, last, color, size, from}`, `game:guess {username, text, correct}`, `turn:end {guesserCorrect, guesserUsername, nextRound, roles: {drawer, guesser}}`, `game:end {turnsPlayed}`.
-- **Word secrecy:** word travels only to the drawer (`turn:start` payload for drawer includes `word`; guesser payload has `wordLength` only). Server enforces this in handlers.
-- **Rules config (single place):** `server/rules.js` exports `RULES = {TURN_SECONDS: 60, TURNS: 6}` — future modes/modes changes edit this one object.
+  - Client→server: `profile:set {username, countryCode}`, `match:quick`, `room:create`, `room:join {code}`, `game:draw {x, y, last: {x, y}|null, color, size}`, `game:guess {text}`, `timer:set {seconds: 30|60|90|210|null}` (`null` = unlimited; applies to the NEXT game only, never the current one), `game:giveup` (no payload; drawer only, unlimited games).
+  - Server→client: `paired {you: {id, username, flag}, opponent: {username, flag}}`, `room:created {code}`, `turn:start {role: 'drawer'|'guesser', round, turns, wordLength, endsAt}` (`endsAt: null` in unlimited mode), `game:stroke {x, y, last, color, size, from}`, `game:guess {username, text, correct}`, `turn:end {guesserCorrect, guesserUsername, nextRound, roles: {drawer, guesser}, word?}` (`word` present only on a giveup reveal), `game:end {turnsPlayed}`, `timer:error {remainingSeconds}` (rate-limit ban; client shows the remaining ban seconds).
+- **Word secrecy:** word travels only to the drawer (`turn:start` payload for drawer includes `word`; guesser payload has `wordLength` only). Server enforces this in handlers. Exception: on `game:giveup` in unlimited mode, `turn:end` carries `word` and both players see the reveal.
+- **Rules config (single place):** `server/rules.js` exports `RULES = {TIMER_OPTIONS: [30, 60, 90, 210], DEFAULT_TIMER_SECONDS: 60, UNLIMITED: null, TURNS: 6, TIMER_RATE_LIMIT: {WINDOW_MS: 30000, MAX_CHANGES: 10, BAN_MS: 60000, ESCALATED_BAN_MS: 1800000}}` — timer options + default live here; future modes edit this one object.
+- **Timer preference storage:** per-connection in-memory Map in handlers (socket.id → seconds|null); read when a player's next game is created; never mutated for a running game.
 - **Room-code alphabet:** `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (5 chars, no O/0/I/1).
 - **Country payload:** `{code, name, flag}`; flag emoji rendered client-side next to usernames.
 - **No persistence anywhere:** Maps keyed by socket.id; disconnect ⇒ leave/abort.
