@@ -21,7 +21,7 @@
 - **ESM everywhere (`"type": "module"` in package.json, `.js` modules both sides)** — rejected CommonJS (FAILED: interop tax with frontend `import`; ESM is the verified recipe).
 - **express for static serving only; socket.io attached to the same http server; port 3000** — rejected hand-rolled `http.createServer` static handler (FAILED: mime/edge-case bugs; express is the one-dependency verified recipe).
 - **Rules engine `server/rules.js` is pure: no socket.io, no timers, no DOM — caller drives ticks and guesses via exported functions** — rejected embedding rules in socket handlers (FAILED: couples transport to logic, blocks future game modes; pure module is the verified recipe for the modularity requirement).
-- **Country data lives in `shared/countries.js` (single source: server validates, client dropdown renders); tz→country via `Intl.DateTimeFormat().resolvedOptions().timeZone` + explicit map; Palestine 🇵🇸 hardcoded** — rejected geo-IP API and npm country packages (FAILED: network dependency + Palestine missing from ISO-derived lists; manual list incl. PS is the verified recipe).
+- **Country data lives in `shared/countries.js` (single source: server validates, client dropdown renders), covering ALL UN member states + VA + PS + XK + EH (~199 entries, user decision); tz→country via `Intl.DateTimeFormat().resolvedOptions().timeZone` + explicit map; Palestine 🇵🇸 hardcoded** — rejected geo-IP API and npm country packages (FAILED: network dependency + Palestine missing from ISO-derived lists; manual list incl. PS is the verified recipe); rejected "≥150 popular countries" (FAILED: leaves players' countries missing — full-UN scope is the verified recipe).
 - **Screenshot is client-side: offscreen canvas composite (drawing + word + both usernames) → `toDataURL` → `<a download>`** — rejected server-side rendering (FAILED: node-canvas dependency and round-trip for zero benefit; client composite is the verified recipe).
 - **Pairing: in-memory FIFO queue for quick match; 5-char room codes from unambiguous alphabet `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (no O/0/I/1); rooms/queues dropped when empty or on disconnect** — rejected persistent rooms/redis (FAILED: contradicts no-persistence requirement; in-memory maps are the verified recipe).
 - **Guess validation is server-side only (lowercase, trim, strip non-letters); client never trusted** — rejected client-side checking (FAILED: trivially bypassable; server check is the verified recipe).
@@ -49,10 +49,10 @@
 - **Summary:** —
 
 ## Step 2 — shared/countries.js (country dataset + tz resolver, incl. Palestine)
-- **Goal:** Create the single source of country data — `{code, name, flag, timezones[]}` for ≥150 countries including Palestine (`PS`, `🇵🇸`) — plus `countryFromTimezone(tz)` resolver.
+- **Goal:** Create the single source of country data — `{code, name, flag, timezones[]}` covering ALL UN member states + observers Vatican (`VA`) + Palestine (`PS`, `🇵🇸`) + Kosovo (`XK`) + Western Sahara (`EH`) (~199 entries) — plus `countryFromTimezone(tz)` resolver.
 - **Reads:** none
 - **Writes:** `shared/countries.js`
-- **Acceptance:** `node --input-type=module -e "import('./shared/countries.js').then(m=>{const ps=m.COUNTRIES.find(c=>c.code==='PS');console.log(m.COUNTRIES.length>=150, ps&&ps.flag==='🇵🇸', m.countryFromTimezone('Europe/Madrid')?.code)})"` prints `true true ES`.
+- **Acceptance:** `node --input-type=module -e "import('./shared/countries.js').then(m=>{const codes=new Set(m.COUNTRIES.map(c=>c.code));const ps=m.COUNTRIES.find(c=>c.code==='PS');const miss=['TL','BT','MD','ER','TV','KI','PW','NR','MH','FM','MC','SM','LI','AD','XK','EH'].filter(c=>!codes.has(c));console.log(m.COUNTRIES.length>=195, ps&&ps.flag==='🇵🇸', m.countryFromTimezone('Europe/Madrid')?.code, miss.length===0)})"` prints `true true ES true` (spot-checks the easy-to-miss members: Timor-Leste, Bhutan, Moldova, Eritrea, Pacific islands, microstates, Kosovo, Western Sahara).
 - **Verify:** the node command above
 - **Type:** IMPLEMENT
 - **Status:** TODO
