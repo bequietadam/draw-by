@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2">
+  <!-- Sardinia: Stainera — red field, four Moor's heads at diagonal positions -->
+  <rect width="3" height="2" fill="#CE2B37"/>
+  <g>
+    <!-- top-left head -->
+    <circle cx="1.1" cy="0.65" r="0.14" fill="#2B1B10"/>
+    <rect x="0.96" y="0.56" width="0.28" height="0.06" fill="#FFFFFF" transform="rotate(-20 1.1 0.59)"/>
+    <path d="M 0.98 0.58 q -0.10 -0.08 -0.18 -0.02" fill="none" stroke="#FFFFFF" stroke-width="0.03" stroke-linecap="round"/>
+    <!-- top-right head -->
+    <circle cx="1.9" cy="0.65" r="0.14" fill="#2B1B10"/>
+    <rect x="1.76" y="0.56" width="0.28" height="0.06" fill="#FFFFFF" transform="rotate(20 1.9 0.59)"/>
+    <path d="M 2.02 0.58 q 0.10 -0.08 0.18 -0.02" fill="none" stroke="#FFFFFF" stroke-width="0.03" stroke-linecap="round"/>
+    <!-- bottom-left head -->
+    <circle cx="1.1" cy="1.35" r="0.14" fill="#2B1B10"/>
+    <rect x="0.96" y="1.26" width="0.28" height="0.06" fill="#FFFFFF" transform="rotate(20 1.1 1.29)"/>
+    <path d="M 0.98 1.42 q -0.10 0.08 -0.18 0.02" fill="none" stroke="#FFFFFF" stroke-width="0.03" stroke-linecap="round"/>
+    <!-- bottom-right head -->
+    <circle cx="1.9" cy="1.35" r="0.14" fill="#2B1B10"/>
+    <rect x="1.76" y="1.26" width="0.28" height="0.06" fill="#FFFFFF" transform="rotate(-20 1.9 1.29)"/>
+    <path d="M 2.02 1.42 q 0.10 0.08 0.18 0.02" fill="none" stroke="#FFFFFF" stroke-width="0.03" stroke-linecap="round"/>
+  </g>
+</svg>
