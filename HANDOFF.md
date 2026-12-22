@@ -84,6 +84,12 @@ Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE clo
   comment claims clients ignore own strokes by `from` but game.js renders all echoes (harmless);
   client username cap 20 vs server 30.
 
+- 2026-12-22 (OUT-OF-PLAN, user-approved): repo MOVED to
+  ~/Documents/deepseek-harness/drawsome/drawsome/ (nested folder; .git + history intact,
+  node_modules excluded from the move and reinstalled there via the npm-cache workaround;
+  `npm run smoke` re-verified SMOKE PASS exit 0 at the new path). Outer drawsome/ now holds
+  only the nested repo + a leftover node_modules (deletable, regenerable).
+
 ## NEXT
 - none — FINAL GATE closed. Possible follow-ups (user-decided, new steps/phases): visual
   review of flags + UI, extra smoke coverage (room codes, disconnects), release cut.
@@ -104,6 +110,8 @@ Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE clo
 - Payload contract extended: `{code, name, flag, flagUrl}`; render img when flagUrl set, else
   emoji text (affects steps 13 + 16).
 - Branch: feat/mvp (user-managed). Commits: `([feat/mvp]) step N: <title>`.
+- PATH (since 2026-12-22): repo root = ~/Documents/deepseek-harness/drawsome/drawsome/ —
+  all commands (npm start, npm run smoke, git) run from there, not the outer wrapper.
 - Model: Qwen4-35B-A3B UD-IQ3_XXS, small context, vision:no browser:no network:yes.
   No visual verification — acceptance is grep/node/curl/code-review only.
 - One logical unit per step, ≤1 file written, Reads ≤2 files.
@@ -119,8 +127,8 @@ Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE clo
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Final review (subagent-prompts §7): read-only check of every step's Acceptance vs the
-  actual files; then parent closes FINAL GATE (HANDOFF/CONTEXT refresh + final docs commit).
+- none — FINAL GATE closed (final review passed + docs commit abf08c6). Repo now lives at
+  ~/Documents/deepseek-harness/drawsome/drawsome/. Loop stopped; awaiting user direction.
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of
