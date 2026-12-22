@@ -264,8 +264,8 @@
 - **Acceptance:** `grep -c "npm start" README.md` ≥ 1; `grep -c "localhost:3000" README.md` ≥ 1; `grep -c "words.js" README.md` ≥ 1.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** README.md at repo root: requirements (modern Node/ESM, no engines field in package.json), `npm install`/`npm start`/port 3000, `npm run smoke` one-liner, how to play (quick match vs room code), rules (6 turns, 60s default, 30/60/90/210/unlimited, roles swap, timer rate-limit, giveup reveal), project layout tree, words.js editing guide. Commit bdcf520; greps: npm start=2, localhost:3000=1, words.js=2.
 
 ## Cross-step notes
 - **Port:** 3000 everywhere. **Static routes:** `public/` at `/`, `shared/` at `/shared/` (client imports `shared/countries.js` as a module).

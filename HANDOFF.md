@@ -70,8 +70,12 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   cleared between games → stale turn:end leaked into game 2 assertions). `npm run smoke`
   SMOKE PASS exit 0 — verified by child AND re-run by parent. Commit 9ca130a.
 
+- Step 19: README.md — prerequisites, install/start/smoke, how to play (quick match vs room
+  code), rules summary, layout, editing words.js. All 3 acceptance greps pass (npm start=2,
+  localhost:3000=1, words.js=2). Commit bdcf520. PLAN has no TODO steps left.
+
 ## NEXT
-- Step 19: README.md (run + play docs) — LAST plan step; then final review + FINAL GATE.
+- Final review subagent (read-only, per PLAN acceptance criteria) → FINAL GATE.
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -104,8 +108,8 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 19 — README.md (run + play docs; see PLAN.md Step 19; Reads: package.json; Writes:
-  README.md; acceptance: greps for "npm start", "localhost:3000", "words.js").
+- Final review (subagent-prompts §7): read-only check of every step's Acceptance vs the
+  actual files; then parent closes FINAL GATE (HANDOFF/CONTEXT refresh + final docs commit).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of
