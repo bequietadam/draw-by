@@ -1,0 +1,14 @@
+{
+  "name": "drawsome",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multiplayer drawing & guessing game (socket.io)",
+  "scripts": {
+    "start": "node server/index.js",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4"
+  }
+}
