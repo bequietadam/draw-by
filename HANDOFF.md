@@ -4,15 +4,24 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
 
 ## DONE
 - Setup: git init (.gitignore, NEW-SESSION-PROMPT.md).
-- PLAN.md revised + approved: 21 steps, status-fields mode, per-step commits.
+- PLAN.md revised + approved: 21 steps (+2b), status-fields mode, per-step commits.
 - CONTEXT.md seeded.
 - Approvals: plan + assumptions locked; stack = vanilla ESM; timer features folded in.
 - 2026-12-22: country-scope revision (user-approved): curated autonomous regions + emoji
-  territories added; PLAN step 2 extended, step 2b (flag SVGs) inserted. This docs commit
-  also lands HANDOFF.md (was untracked).
+  territories added; PLAN step 2 extended, step 2b (flag SVGs) inserted.
+- Step 1: package.json (ESM) + socket.io ^4.8.4 (commits 3f680f5, 9ca4849).
+- Step 2: shared/countries.js — 222 entries (e04aa12, 34a597f). Step 2 recovery: first child
+  killed post-write; bookkeeping child closed it.
+- Step 2b: 8 flag SVGs in public/flags/ (2b1–2b4: 045d7e4, f86ea1f, 971fd03, 31dbc12;
+  bookkeeping 7d33cf6). First 2b child died with zero files → split into 4 sub-steps.
+- Step 3: server/words.js — 329 curated nouns (2dcaaf5, d6acdf6).
+- Step 4: server/rules.js — pure rules engine, RULES OK (5146014, 5365dbd).
+- Step 5: server/pairing.js — FIFO quickMatch + rooms, PAIRING OK (2787bbd, 55892f6).
+  Incident: runtime sent a bogus "failed" notice AFTER the child's DONE report; git +
+  independent check verified the work — false alarm, step complete.
 
 ## NEXT
-- Step 1: scaffold package.json + install socket.io.
+- Step 6: server/game.js (GameRoom: rules + real timers + events).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -45,7 +54,11 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 2b1 — public/flags/catalonia.svg + scotland.svg (see PLAN.md Step 2b).
+- Step 6 — server/game.js (GameRoom; see PLAN.md Step 6). Reads: server/rules.js.
+
+## Flag review (pending user, non-blocking)
+- The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of
+  public/flags/*.svg is pending; fixes would be a new appended step, never an edit of 2b.
 
 ## Open BLOCKED
 - none.
