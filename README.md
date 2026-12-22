@@ -1,4 +1,4 @@
-# Drawsome
+# draw-by
 
 An in-browser, Draw Something–style two-player drawing & guessing game.
 Vanilla ES-module client + Node server with [socket.io](https://socket.io/). No database —

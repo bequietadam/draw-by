@@ -20,7 +20,7 @@ app.use('/shared', express.static(join(root, 'shared')));
 register(io);
 
 server.listen(PORT, () => {
-  console.log(`drawsome listening on http://localhost:${PORT}`);
+  console.log(`draw-by listening on http://localhost:${PORT}`);
 });
 
 function shutdown() {

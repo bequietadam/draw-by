@@ -1,4 +1,4 @@
-# HANDOFF — drawsome (phase: mvp) — EXECUTION COMPLETE
+# HANDOFF — draw-by, formerly drawsome (phase: mvp) — EXECUTION COMPLETE
 
 One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io, on feat/mvp.
 Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE closed — loop stopped.
@@ -110,8 +110,13 @@ Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE clo
 - Payload contract extended: `{code, name, flag, flagUrl}`; render img when flagUrl set, else
   emoji text (affects steps 13 + 16).
 - Branch: feat/mvp (user-managed). Commits: `([feat/mvp]) step N: <title>`.
-- PATH (since 2026-12-22): repo root = ~/Documents/deepseek-harness/drawsome/drawsome/ —
+- PATH (since 2026-12-22): repo root = ~/Documents/deepseek-harness/drawsome/draw-by/ —
   all commands (npm start, npm run smoke, git) run from there, not the outer wrapper.
+- NAME (2026-12-22, OUT-OF-PLAN, user-approved): project renamed drawsome → draw-by (hyphen
+  intentional). Inner folder drawsome/ → draw-by/; wrapper folder stays drawsome/. Updated:
+  package.json/lock name, index.html title+heading, screenshot footer+download prefix,
+  console logs, words.js comment, README title, NEW-SESSION-PROMPT. PLAN.md/CONTEXT.md keep
+  the old name as historical record (never rewritten). Git history keeps old messages.
 - Model: Qwen4-35B-A3B UD-IQ3_XXS, small context, vision:no browser:no network:yes.
   No visual verification — acceptance is grep/node/curl/code-review only.
 - One logical unit per step, ≤1 file written, Reads ≤2 files.

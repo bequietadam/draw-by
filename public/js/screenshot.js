@@ -63,7 +63,7 @@ export async function downloadScreenshot({ canvas, word, players = [] }) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `bold 52px ${displayFont}`;
-  const wordText = word ? `"${word}"` : 'drawsome';
+  const wordText = word ? `"${word}"` : 'draw-by';
   ctx.fillText(wordText, out.width / 2, PAD + 44);
 
   // --- player band: left player, right player, flags per contract ----------
@@ -106,7 +106,7 @@ export async function downloadScreenshot({ canvas, word, players = [] }) {
   ctx.fillStyle = ink;
   ctx.textAlign = 'center';
   ctx.font = `18px ${displayFont}`;
-  ctx.fillText('made with drawsome', out.width / 2, out.height - PAD - FOOTER_H / 2);
+  ctx.fillText('made with draw-by', out.width / 2, out.height - PAD - FOOTER_H / 2);
 
   // --- accent underline (neo-brutalist flourish) ------------------------------
   ctx.fillStyle = accent;
@@ -121,7 +121,7 @@ export async function downloadScreenshot({ canvas, word, players = [] }) {
   const url = out.toDataURL('image/png');
   const a = document.createElement('a');
   a.href = url;
-  a.download = `drawsome-${(word || 'game').replace(/\s+/g, '-')}.png`;
+  a.download = `draw-by-${(word || 'game').replace(/\s+/g, '-')}.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();

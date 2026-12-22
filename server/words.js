@@ -1,4 +1,4 @@
-// server/words.js — embedded word list for drawsome (MVP).
+// server/words.js — embedded word list for draw-by (MVP).
 // ~330 curated, common, drawable single-word English nouns.
 // Curation rules: concrete things sketched in 60 seconds; singular form;
 // lowercase a-z only; no proper nouns, no abstract concepts, no multi-word

@@ -1,10 +1,10 @@
-# NEW-SESSION-PROMPT — drawsome
+# NEW-SESSION-PROMPT — draw-by
 
 <!-- Generated ONCE per project by the loop; lives with the process files. Pasteable alone to
      resume, or extended with a line or two ("add feature X") for new work.
      THIS FILE HOLDS NO STATE. Progress lives only in PLAN/HANDOFF/CONTEXT + git. -->
 
-Hey choom! Continue work on **drawsome** in `/Users/me/Documents/deepseek-harness/drawsome/drawsome`.
+Hey choom! Continue work on **draw-by** in `/Users/me/Documents/deepseek-harness/drawsome/draw-by`.
 
 Read in this order — regenerate state mechanically, do NOT trust any hand-written state:
 

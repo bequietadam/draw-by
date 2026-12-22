@@ -32,7 +32,7 @@ function boot() {
       if (state === 'disconnected') {
         pushFeed('Connection lost — trying to reconnect…');
       } else if (state === 'error') {
-        console.warn('[drawsome] socket error:', detail);
+        console.warn('[draw-by] socket error:', detail);
       }
     },
   });
@@ -70,7 +70,7 @@ function boot() {
   // Coverage guard: anything outside the contract is surfaced, never swallowed.
   net.socket.onAny?.((event) => {
     if (!CONTRACT_EVENTS.has(event)) {
-      console.warn('[drawsome] unhandled server event:', event);
+      console.warn('[draw-by] unhandled server event:', event);
     }
   });
 }
