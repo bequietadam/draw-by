@@ -48,12 +48,22 @@
 - **Status:** TODO
 - **Summary:** —
 
-## Step 2 — shared/countries.js (country dataset + tz resolver, incl. Palestine)
-- **Goal:** Create the single source of country data — `{code, name, flag, timezones[]}` covering ALL UN member states + observers Vatican (`VA`) + Palestine (`PS`, `🇵🇸`) + Kosovo (`XK`) + Western Sahara (`EH`) (~199 entries) — plus `countryFromTimezone(tz)` resolver.
+## Step 2 — shared/countries.js (country dataset + tz resolver, incl. Palestine + curated regions)
+- **Goal:** Create the single source of country data — `{code, name, flag, flagUrl, timezones[]}` covering ALL UN member states + observers Vatican (`VA`) + Palestine (`PS`, `🇵🇸`) + Kosovo (`XK`) + Western Sahara (`EH`) (~199 entries) — plus `countryFromTimezone(tz)` resolver. **Scope revision (user-approved 2026-12-22):** also add curated sub-national/territory entries in two groups — **Group A** (no Unicode flag emoji; `flag: null`, `flagUrl: '/flags/<slug>.svg'`, codes = ISO 3166-2): ES-CT Catalonia, ES-PV Basque Country, ES-GA Galicia, GB-SCT Scotland, GB-WLS Wales, FR-BRE Brittany, IT-SIC Sicily, IT-SAR Sardinia — and **Group B** (dependent/territory entries that DO have Unicode emoji; emoji in `flag`, `flagUrl: null`): PR, GL, FO, IM, JE, GG, GI, AX, GU, AS, VI, BM, KY, FK, NC, PF. Politically contested entities excluded (Northern Ireland Ulster Banner, Northern Cyprus, Somaliland, Tibet, etc.). Group A timezones mirror the parent state; Group B uses own tz where distinct.
 - **Reads:** none
 - **Writes:** `shared/countries.js`
-- **Acceptance:** `node --input-type=module -e "import('./shared/countries.js').then(m=>{const codes=new Set(m.COUNTRIES.map(c=>c.code));const ps=m.COUNTRIES.find(c=>c.code==='PS');const miss=['TL','BT','MD','ER','TV','KI','PW','NR','MH','FM','MC','SM','LI','AD','XK','EH'].filter(c=>!codes.has(c));console.log(m.COUNTRIES.length>=195, ps&&ps.flag==='🇵🇸', m.countryFromTimezone('Europe/Madrid')?.code, miss.length===0)})"` prints `true true ES true` (spot-checks the easy-to-miss members: Timor-Leste, Bhutan, Moldova, Eritrea, Pacific islands, microstates, Kosovo, Western Sahara).
+- **Acceptance:** `node --input-type=module -e "import('./shared/countries.js').then(m=>{const codes=new Set(m.COUNTRIES.map(c=>c.code));const ps=m.COUNTRIES.find(c=>c.code==='PS');const ca=m.COUNTRIES.find(c=>c.code==='ES-CT');const pr=m.COUNTRIES.find(c=>c.code==='PR');const miss=['TL','BT','MD','ER','TV','KI','PW','NR','MH','FM','MC','SM','LI','AD','XK','EH','ES-CT','ES-PV','ES-GA','GB-SCT','GB-WLS','FR-BRE','IT-SIC','IT-SAR','PR','GL','FO','IM','JE','GG','GI','AX','GU','AS','VI','BM','KY','FK','NC','PF'].filter(c=>!codes.has(c));console.log(m.COUNTRIES.length>=220, ps&&ps.flag==='🇵🇸', ca&&ca.flag===null&&ca.flagUrl==='/flags/catalonia.svg', pr&&pr.flag==='🇵🇷'&&pr.flagUrl===null, m.countryFromTimezone('Europe/Madrid')?.code, miss.length===0)})"` prints `true true true true ES true` (sovereign spot-checks: Timor-Leste, Bhutan, Moldova, Eritrea, Pacific islands, microstates, Kosovo, Western Sahara; + region/territory presence checks).
 - **Verify:** the node command above
+- **Type:** IMPLEMENT
+- **Status:** TODO
+- **Summary:** —
+
+## Step 2b — public/flags/*.svg (custom flag assets for Group A regions)
+- **Goal:** Hand-author 8 simple, recognizable SVG flags under `public/flags/`: `catalonia.svg`, `basque-country.svg`, `galicia.svg`, `scotland.svg`, `wales.svg`, `brittany.svg`, `sicily.svg`, `sardinia.svg`. Plain vector renditions from well-known flag descriptions (stripes, crosses, simple charges) — no external images, no tracing, viewBox `0 0 3 2`.
+- **Reads:** `shared/countries.js` (Group A entries only, for slugs)
+- **Writes:** the 8 SVG files above — **≤1-file rule waived for this step** (user-approved scope revision; honest marker in HANDOFF).
+- **Acceptance:** `ls public/flags/*.svg | wc -l` prints `8` and `for f in public/flags/*.svg; do head -c 4 "$f" | grep -q '<svg'; done && echo ok` prints `ok`. No visual verification (vision:no) — user reviews the assets visually when convenient; shapes are hand-written from documented flag descriptions.
+- **Verify:** the commands above
 - **Type:** IMPLEMENT
 - **Status:** TODO
 - **Summary:** —
@@ -169,7 +179,7 @@
 - **Summary:** —
 
 ## Step 13 — public/js/ui.js (DOM helpers)
-- **Goal:** Implement DOM helpers used by other modules: `showScreen(id)`, `setPlayer(slot, {username, flag})` (flag emoji next to name), `pushFeed(text)`, `setTimer(fraction)`, `setRound(n)`, `setRole(role)`.
+- **Goal:** Implement DOM helpers used by other modules: `showScreen(id)`, `setPlayer(slot, {username, flag, flagUrl})` (flag next to name: `<img src=flagUrl>` when `flagUrl` set, else emoji text), `pushFeed(text)`, `setTimer(fraction)`, `setRound(n)`, `setRole(role)`.
 - **Reads:** `public/index.html`
 - **Writes:** `public/js/ui.js`
 - **Acceptance:** `grep -cE "export (function|const)" public/js/ui.js` ≥ 6; every id referenced exists in `public/index.html` (code review against step 9's ids).
@@ -209,7 +219,7 @@
 - **Summary:** —
 
 ## Step 16 — public/js/screenshot.js (PNG export)
-- **Goal:** Implement `downloadScreenshot({canvas, word, players})`: composite the drawing canvas onto a padded offscreen canvas with the word + both usernames + flags drawn as text, then trigger client-side download via `toDataURL('image/png')` and a temporary `<a download>`.
+- **Goal:** Implement `downloadScreenshot({canvas, word, players})`: composite the drawing canvas onto a padded offscreen canvas with the word + both usernames + flags (emoji as text; entries with `flagUrl` drawn from `new Image()` loaded via Promise.all before compositing), then trigger client-side download via `toDataURL('image/png')` and a temporary `<a download>`.
 - **Reads:** `public/js/ui.js`
 - **Writes:** `public/js/screenshot.js`
 - **Acceptance:** `grep -c "toDataURL('image/png')" public/js/screenshot.js` ≥ 1; `grep -c "download" public/js/screenshot.js` ≥ 1; `grep -c "createElement('a')\|createElement(\"a\")" public/js/screenshot.js` ≥ 1; code review: word and both usernames appear in the composite text.
@@ -257,5 +267,5 @@
 - **Rules config (single place):** `server/rules.js` exports `RULES = {TIMER_OPTIONS: [30, 60, 90, 210], DEFAULT_TIMER_SECONDS: 60, UNLIMITED: null, TURNS: 6, TIMER_RATE_LIMIT: {WINDOW_MS: 30000, MAX_CHANGES: 10, BAN_MS: 60000, ESCALATED_BAN_MS: 1800000}}` — timer options + default live here; future modes edit this one object.
 - **Timer preference storage:** per-connection in-memory Map in handlers (socket.id → seconds|null); read when a player's next game is created; never mutated for a running game.
 - **Room-code alphabet:** `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (5 chars, no O/0/I/1).
-- **Country payload:** `{code, name, flag}`; flag emoji rendered client-side next to usernames.
+- **Country payload:** `{code, name, flag, flagUrl}`; rendering rule (all client modules): if `flagUrl` is set → `<img src=flagUrl>` next to the username, else the `flag` emoji as text. Applies to lobby, in-game player slots, and screenshot export.
 - **No persistence anywhere:** Maps keyed by socket.id; disconnect ⇒ leave/abort.
