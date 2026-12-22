@@ -52,9 +52,15 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
 - Step 15b: game.js part 2 — giveup button (drawer+unlimited only), in-game
   next-timer control (next-game-only), turn:end word reveal. Greps + syntax pass.
   Executed directly by parent.
+- Step 16: public/js/screenshot.js — token-colored composite, Promise.all flag
+  loading, <a download>. Greps + syntax pass. Executed directly by parent.
+  FOUND GAP (needs user approval, out-of-plan): server `paired` payload omits
+  flagUrl (handlers.js sendPaired sends {username, flag} only, though profiles
+  Map stores flagUrl) → Group A players get no client-side flag + screenshot
+  can't fetch it. Proposed fix = appended step 16b (2-line additive change).
 
 ## NEXT
-- Step 16: public/js/screenshot.js (PNG export).
+- Step 17: public/js/main.js (wiring) — blocked on the paired-flagUrl decision.
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -87,7 +93,8 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 16 — public/js/screenshot.js (PNG export; see PLAN.md Step 16; Reads: public/js/ui.js).
+- Step 17 — public/js/main.js (wiring). PENDING: user decision on the paired-payload
+  flagUrl gap (see FOUND GAP above) before/with this step.
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

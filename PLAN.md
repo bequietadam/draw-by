@@ -225,8 +225,8 @@
 - **Acceptance:** `grep -c "toDataURL('image/png')" public/js/screenshot.js` ≥ 1; `grep -c "download" public/js/screenshot.js` ≥ 1; `grep -c "createElement('a')\|createElement(\"a\")" public/js/screenshot.js` ≥ 1; code review: word and both usernames appear in the composite text.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/js/screenshot.js — `downloadScreenshot({canvas, word, players})`: token colors via getComputedStyle, flagUrl images pre-loaded via Promise.all (emoji fallback), padded composite (word header + player band + bordered canvas + caption), toDataURL('image/png') → temporary <a download>. Greps: toDataURL=2, download=6, createElement('a')=1; syntax OK. Executed directly by parent.
 
 ## Step 17 — public/js/main.js (wiring)
 - **Goal:** Wire everything: import net/ui/lobby/game/screenshot, map every server event from the Cross-step contract to the right handler — including `timer:error` (surface remaining ban seconds) and the giveup `turn:end` word reveal — start the connection on load, and hook the screenshot button.
