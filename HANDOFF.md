@@ -34,9 +34,11 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   NEW step; on another zero-output death, revert to direct execution.
 - Step 10: public/css/tokens.css — neo-brutalist :root token layer; greps :root=1,
   vars=27, wobble=1 all pass. Executed directly by parent (user confirmed resume choice).
+- Step 11: public/css/app.css — all components styled from tokens; greps var(--)=73,
+  box-shadow=8, zero hex colors pass. Executed directly by parent.
 
 ## NEXT
-- Step 11: public/css/app.css (component styles).
+- Step 12: public/js/net.js (socket client wrapper).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -69,7 +71,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 11 — public/css/app.css (component styles; see PLAN.md Step 11; Reads: tokens.css).
+- Step 12 — public/js/net.js (socket client wrapper; see PLAN.md Step 12).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

@@ -165,8 +165,8 @@
 - **Acceptance:** `grep -c "var(--" public/css/app.css` ≥ 20; `grep -c "box-shadow" public/css/app.css` ≥ 3; code review: no hardcoded colors outside tokens.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/css/app.css — full component styling from tokens: base/reset, wobble-on-hover buttons (press = translate + shadow shrink), lobby panel card, HUD chips (round/timer/role), countdown bar via `--timer-fraction` + `data-state` on `#timer::after`, canvas frame + draw controls, feed, guess form, giveup, next-timer control; responsive 2-col→1-col at 900px. Greps: var(--) = 73, box-shadow = 8, hex colors = 0 (only `#feed` selector false-positive). Executed directly by parent.
 
 ## Step 12 — public/js/net.js (socket client wrapper)
 - **Goal:** Wrap the socket.io client: `createNet()` connects to same origin, exposes `on(name, fn)` / `emit(name, payload)` / `disconnect()`, and handles `connect`/`disconnect`/`connect_error` with a status callback.
