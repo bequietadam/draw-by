@@ -155,8 +155,8 @@
 - **Acceptance:** `grep -c ":root" public/css/tokens.css` ≥ 1; `grep -cE "^\s*--" public/css/tokens.css` ≥ 15; `grep -c "@keyframes wobble" public/css/tokens.css` = 1.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/css/tokens.css — :root layer: 11-color flat palette (cream bg, ink, red/orange/yellow/green/blue/purple/pink + muted), --border-w 3px, 3 wobbly radii + pill, 3 hard shadows (2/4/6px 0 ink), display+body font stacks, --wobble-dur/ease, timer bar state colors, `@keyframes wobble` (smooth-looping jitter). Greps: :root=1, vars=27, wobble=1. Executed directly by parent.
 
 ## Step 11 — public/css/app.css (component styles)
 - **Goal:** Style all UI from tokens: screens, cards, thick-bordered buttons with offset hard shadows + hover wobble, lobby form, canvas frame, feed, timer bar, guess input — slightly sketchy feel via wobbly radii/rotation.

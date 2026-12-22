@@ -1,0 +1,53 @@
+/* tokens.css — neo-brutalist design token layer (PLAN step 10)
+ * Flat bold palette, thick borders, hard offset shadows, wobbly radii.
+ * Consumed by app.css (step 11); no component selectors live here. */
+
+:root {
+  /* --- palette: flat, bold, no gradients ------------------------- */
+  --c-bg: #fdf6e7;        /* paper cream page background */
+  --c-surface: #fffdf5;   /* card / input surface */
+  --c-ink: #1a1a1a;       /* borders, text, shadow color */
+  --c-red: #ff4d4d;       /* danger, wrong guess */
+  --c-orange: #ff9f1c;    /* warning, accent */
+  --c-yellow: #ffd23f;    /* highlight, timer mid */
+  --c-green: #06d6a0;     /* success, timer ok */
+  --c-blue: #3a86ff;      /* primary action */
+  --c-purple: #9b5de5;    /* secondary accent */
+  --c-pink: #ff70a6;      /* playful accent (drawer badge) */
+  --c-muted: #8a8577;     /* de-emphasized text on cream */
+
+  /* --- structure -------------------------------------------------- */
+  --border-w: 3px;
+  --border-color: var(--c-ink);
+  --radius-wobble-a: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  --radius-wobble-b: 15px 225px 15px 255px / 255px 15px 225px 15px;
+  --radius-wobble-c: 125px 10px 20px 185px / 25px 205px 205px 25px;
+  --radius-pill: 999px;
+
+  /* --- hard offset shadows (zero blur, ink-colored) --------------- */
+  --shadow-hard-sm: 2px 2px 0 var(--c-ink);
+  --shadow-hard: 4px 4px 0 var(--c-ink);
+  --shadow-hard-lg: 6px 6px 0 var(--c-ink);
+
+  /* --- typography ------------------------------------------------- */
+  --font-display: "Comic Sans MS", "Chalkboard SE", "Comic Neue", "Segoe Print", cursive;
+  --font-body: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+
+  /* --- motion ----------------------------------------------------- */
+  --wobble-dur: 0.4s;
+  --wobble-ease: ease-in-out;
+
+  /* --- timer bar states ------------------------------------------- */
+  --timer-ok: var(--c-green);
+  --timer-warn: var(--c-yellow);
+  --timer-danger: var(--c-red);
+}
+
+/* Hover/attention wobble: slight hand-drawn jitter, loops smoothly. */
+@keyframes wobble {
+  0%   { transform: rotate(-1.2deg); }
+  25%  { transform: rotate(1deg); }
+  50%  { transform: rotate(-0.8deg); }
+  75%  { transform: rotate(1.2deg); }
+  100% { transform: rotate(-1.2deg); }
+}

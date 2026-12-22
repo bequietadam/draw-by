@@ -32,9 +32,11 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   socket.io loads). INCIDENT continued: third consecutive zero-output subagent death →
   3-strike rule hit → parent executes steps directly for now. Policy: try one subagent per
   NEW step; on another zero-output death, revert to direct execution.
+- Step 10: public/css/tokens.css — neo-brutalist :root token layer; greps :root=1,
+  vars=27, wobble=1 all pass. Executed directly by parent (user confirmed resume choice).
 
 ## NEXT
-- Step 10: public/css/tokens.css (design tokens).
+- Step 11: public/css/app.css (component styles).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -67,7 +69,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 10 — public/css/tokens.css (design tokens; see PLAN.md Step 10).
+- Step 11 — public/css/app.css (component styles; see PLAN.md Step 11; Reads: tokens.css).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of
