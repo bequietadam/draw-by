@@ -125,8 +125,8 @@
 - **Acceptance:** `node --input-type=module -e "import('./server/handlers.js').then(m=>console.log(typeof m.register))"` prints `function`; `grep -c "game:guess" server/handlers.js` ≥ 1, `grep -c "match:quick" server/handlers.js` ≥ 1, `grep -c "game:giveup" server/handlers.js` ≥ 1; code review: no guess accepted without server-side normalization; giveup rejected for non-drawers and for timed games; new games read both players' stored timer preference.
 - **Verify:** the commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** Full Cross-step wiring in `server/handlers.js` (7a helpers intact): profile (reject → `profile:error`, pairing requires profile), quick match/rooms → `paired`/`room:created`, guess normalization + rules.applyGuess validation before broadcast, giveup drawer-only/unlimited-only → `GameRoom.giveUp()`, disconnect/game:end cleanup. Game timer: unset pref → 60, conflict → shorter wins. Fake-io check prints `HANDLERS 7B OK` (29 checks, in commit body).
 
 ## Step 8 — server/index.js (bootstrap: http + express static + socket.io)
 - **Goal:** Start the app: http server on port 3000, express serving `public/` and `/shared`, socket.io attached to the same server, `register(io)` mounted, graceful start log.
