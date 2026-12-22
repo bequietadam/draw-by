@@ -90,6 +90,13 @@ Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE clo
   `npm run smoke` re-verified SMOKE PASS exit 0 at the new path). Outer drawsome/ now holds
   only the nested repo + a leftover node_modules (deletable, regenerable).
 
+- Post-gate user-directed round (2026-12-22, user request): README rewritten — fuller rules
+  (timeout behavior, scoring caveat, rate-limit ladder, unlimited/giveup, disconnect), how-to-
+  play detail, flags/countries section. ALL "Draw Something"/"drawsome" mentions removed from
+  README (0 hits, case-insensitive). Facts verified against code before writing (scoring exists
+  in rules.js but is NOT displayed in the UI; rate-limit ladder 10/30s → 60s ban → 30min).
+  Step-19 acceptance greps still pass.
+
 ## NEXT
 - none — FINAL GATE closed. Possible follow-ups (user-decided, new steps/phases): visual
   review of flags + UI, extra smoke coverage (room codes, disconnects), release cut.
@@ -112,6 +119,9 @@ Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE clo
 - Branch: feat/mvp (user-managed). Commits: `([feat/mvp]) step N: <title>`.
 - PATH (since 2026-12-22): repo root = ~/Documents/deepseek-harness/drawsome/draw-by/ —
   all commands (npm start, npm run smoke, git) run from there, not the outer wrapper.
+- REPO/BRANCH (2026-12-22, user-managed): user created github.com/bequietadam/draw-by, pushed,
+  and merged feat/mvp into a new `main`. Active branch is now **main**; feat/mvp still exists
+  at 20e725f. Pushes/releases stay user-managed (P41).
 - NAME (2026-12-22, OUT-OF-PLAN, user-approved): project renamed drawsome → draw-by (hyphen
   intentional). Inner folder drawsome/ → draw-by/; wrapper folder stays drawsome/. Updated:
   package.json/lock name, index.html title+heading, screenshot footer+download prefix,
