@@ -75,8 +75,8 @@
 - **Acceptance:** `node --input-type=module -e "import('./server/words.js').then(m=>console.log(m.WORDS.length>=300, new Set(m.WORDS).size===m.WORDS.length, m.WORDS.every(w=>/^[a-z]+$/.test(w))))"` prints `true true true`.
 - **Verify:** the node command above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `server/words.js` exports `WORDS` with 329 unique lowercase single-word nouns in 17 commented category groups (animals, food, household, clothing, vehicles, nature, buildings, professions, tools, music, sports, body, tech). Near-duplicate concepts excluded (one entry per concept); acceptance prints `true true true`.
 
 ## Step 4 — server/rules.js (pure rules engine)
 - **Goal:** Build the transport-independent rules engine: `RULES` config (`TIMER_OPTIONS: [30, 60, 90, 210]`, `DEFAULT_TIMER_SECONDS: 60`, `UNLIMITED: null`, `TURNS: 6`, WORDS source), `createGame({words, seed, timerSeconds})` (timerSeconds ∈ TIMER_OPTIONS or `null`; invalid/missing → default 60), and pure functions `pickWord`, `applyGuess(state, text)`, `tick(state, now)`, `advance(state)`, `giveUp(state)` that handle scoring state, role swap, and `phase: 'playing'|'ended'` — no socket.io, no timers, no I/O. In unlimited mode (`timerSeconds === null`) `tick` never expires a turn; `giveUp(state)` ends the current turn with `guesserCorrect: false`.
