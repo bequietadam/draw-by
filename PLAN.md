@@ -115,8 +115,8 @@
 - **Acceptance:** `node --input-type=module -e "import('./server/handlers.js').then(m=>console.log(typeof m.register))"` prints `function`; `grep -c "timer:set" server/handlers.js` ≥ 1 and `grep -c "timer:error" server/handlers.js` ≥ 1; code review: rolling 30s window counts changes, ban escalates 60s → 1800s and holds at 1800s, and no stored preference can affect a game already in progress.
 - **Verify:** the two commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `server/handlers.js` exports `register(io)` + testable factories (`createRateLimiter`, `createTimerPreferenceStore`, `isValidTimerSeconds`): prefs Map socket.id→seconds|null (stored only, never applied to running games), punitive limiter per RULES.TIMER_RATE_LIMIT — 11th change in 30s window → 60s ban, next violation (during/after) → 1800s, further violations hold; `timer:error {remainingSeconds}` on blocked attempts. Invalid seconds silently ignored (documented; not stored, no window consumption). Functional check prints `HANDLERS 7A OK`.
 
 ## Step 7b — server/handlers.js part 2 (full event wiring + game:giveup)
 - **Goal:** Extend `server/handlers.js` with the rest of the Cross-step contract: inbound `profile:set`, `match:quick`, `room:create`, `room:join`, `game:draw`, `game:guess`, `game:giveup`; outbound `paired`, `room:created`, `turn:start`, `game:stroke`, `game:guess`, `turn:end`, `game:end`; guesses normalized + validated server-side via rules before broadcast; each new game is created with both players' stored timer preferences (next-game-only); `game:giveup` accepted only from the current drawer of an unlimited game and routed to `GameRoom.giveUp()`.
