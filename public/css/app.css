@@ -55,7 +55,7 @@ h1 {
 /* --- buttons (shared neo-brutalist treatment) ------------------------ */
 button {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.15em;
   color: var(--c-ink);
   background: var(--c-yellow);
   border: var(--border-w) solid var(--border-color);
@@ -100,13 +100,14 @@ button:disabled {
 
 .lobby-panel label {
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: 0.95em;
   margin-top: 6px;
 }
 
 .lobby-panel input,
 .lobby-panel select {
   font: inherit;
+  font-size: 1.15em;
   color: var(--c-ink);
   background: var(--c-surface);
   border: var(--border-w) solid var(--border-color);
@@ -125,7 +126,7 @@ button:disabled {
 #quick-match {
   background: var(--c-blue);
   color: var(--c-surface);
-  font-size: 1.2rem;
+  font-size: 1.15em;
   margin-top: 8px;
 }
 
@@ -152,6 +153,7 @@ button:disabled {
   min-height: 1.4em;
   margin: 6px 0 0;
   font-family: var(--font-display);
+  font-size: 1.15em;
   color: var(--c-muted);
   text-align: center;
 }
@@ -164,7 +166,7 @@ button:disabled {
   align-items: center;
   margin-bottom: 18px;
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 1.15em;
 }
 
 #round,
@@ -209,7 +211,11 @@ button:disabled {
   transform: rotate(1deg);
 }
 
-#home-btn { margin-left: auto; }
+#home-btn {
+  margin-left: auto;
+  /* inside .game-hud (1.15em) — 1em keeps Home at HUD text size, not compounded */
+  font-size: 1em;
+}
 
 /* players + home grouped as one flex item: sits inline when the row fits,
    wraps as a whole unit (full width of the second line) when it doesn't */
@@ -271,7 +277,7 @@ button:disabled {
 #round-banner p {
   margin: 0 0 16px;
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 1.15em;
 }
 
 /* --- game layout ------------------------------------------------------- */
@@ -319,6 +325,8 @@ button:disabled {
   font-family: var(--font-display);
 }
 
+.draw-controls label { font-size: 0.95em; }
+
 #color-picker {
   inline-size: 44px;
   block-size: 32px;
@@ -359,7 +367,7 @@ button:disabled {
   border: var(--border-w) solid var(--border-color);
   border-radius: var(--radius-wobble-a);
   box-shadow: var(--shadow-hard);
-  font-size: 0.95rem;
+  font-size: 0.95em;
 }
 
 #feed p {
@@ -376,6 +384,7 @@ button:disabled {
   flex: 1;
   min-width: 0;
   font: inherit;
+  font-size: 1.15em;
   background: var(--c-surface);
   border: var(--border-w) solid var(--border-color);
   border-radius: 12px 16px 14px 18px / 16px 12px 18px 14px;
@@ -445,6 +454,7 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
+  font-size: 1.15em;
   cursor: pointer;
 }
 
@@ -467,7 +477,7 @@ button:disabled {
   z-index: 60;
   max-width: 90vw;
   padding: 10px 18px;
-  font-size: 0.95rem;
+  font-size: 1.15em;
   text-align: center;
   background: var(--c-surface);
   border: var(--border-w) solid var(--border-color);
@@ -480,13 +490,26 @@ button:disabled {
    convention). #screenshot-btn keeps its square icon sizing (id-level
    padding wins anyway; already compact). #country-trigger shrinks to 36px
    square here (step 3). #timer-select is a <select>, so the shared
-   button/input padding rules never matched it — compacted explicitly. */
+   button/input padding rules never matched it — compacted explicitly.
+   Step 4 adds the font-size system below 640px: text 1em, labels 0.9em. */
 @media (max-width: 639px) {
-  button { padding: 4px 14px; }
+  /* step 4: all texts 1em, labels 0.9em below 640px */
+  button { padding: 4px 14px; font-size: 1em; }
+  #quick-match { font-size: 1em; }
+  .game-hud { font-size: 1em; }
+  #round-banner p { font-size: 1em; }
+  #lobby-status { font-size: 1em; }
+  .lobby-panel label,
+  .draw-controls label { font-size: 0.9em; }
+  #feed { font-size: 0.9em; }
+  .lobby-panel input,
+  .lobby-panel select { font-size: 1em; }
+  #guess-input { padding: 8px 12px; font-size: 1em; }
+  #country-list li { font-size: 1em; }
+  #quit-notice { font-size: 1em; }
   #round,
   #timer,
   #role-badge { padding: 4px 14px; }
-  #guess-input { padding: 8px 12px; }
   #room-code { padding: 4px 12px; }
   #country-trigger { width: 36px; height: 36px; }
   #timer-select { padding: 8px 12px; }
