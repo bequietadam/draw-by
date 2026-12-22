@@ -45,8 +45,8 @@
 - **Acceptance:** `package.json` contains `"type": "module"`, `"start": "node server/index.js"`, `"smoke": "node scripts/smoke.mjs"`, and a `socket.io` dependency; `node -e "import('socket.io').then(m=>console.log(typeof m.Server))"` prints `function`.
 - **Verify:** `node -e "import('socket.io').then(m=>console.log(typeof m.Server))"`
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** package.json scaffolded (ESM, `start`/`smoke` scripts); socket.io ^4.8.4 installed via `--cache /tmp/npm-cache-drawsome` (default npm cache had root-owned files). Acceptance check prints `function`.
 
 ## Step 2 — shared/countries.js (country dataset + tz resolver, incl. Palestine + curated regions)
 - **Goal:** Create the single source of country data — `{code, name, flag, flagUrl, timezones[]}` covering ALL UN member states + observers Vatican (`VA`) + Palestine (`PS`, `🇵🇸`) + Kosovo (`XK`) + Western Sahara (`EH`) (~199 entries) — plus `countryFromTimezone(tz)` resolver. **Scope revision (user-approved 2026-12-22):** also add curated sub-national/territory entries in two groups — **Group A** (no Unicode flag emoji; `flag: null`, `flagUrl: '/flags/<slug>.svg'`, codes = ISO 3166-2): ES-CT Catalonia, ES-PV Basque Country, ES-GA Galicia, GB-SCT Scotland, GB-WLS Wales, FR-BRE Brittany, IT-SIC Sicily, IT-SAR Sardinia — and **Group B** (dependent/territory entries that DO have Unicode emoji; emoji in `flag`, `flagUrl: null`): PR, GL, FO, IM, JE, GG, GI, AX, GU, AS, VI, BM, KY, FK, NC, PF. Politically contested entities excluded (Northern Ireland Ulster Banner, Northern Cyprus, Somaliland, Tibet, etc.). Group A timezones mirror the parent state; Group B uses own tz where distinct.

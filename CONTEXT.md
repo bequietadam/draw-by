@@ -20,3 +20,6 @@ A "Draw Something"-style in-browser 2-player drawing & guessing game: Node.js + 
 - No accounts/persistence/leaderboards by product decision — everything in Maps keyed by socket.id; disconnect aborts the game.
 - No visual verification (vision:no model) — acceptance is grep/node/curl structural checks + `scripts/smoke.mjs`; never claim a feature "looks right".
 - Locked decisions with rejected alternatives live in PLAN.md "Assumptions" — cross-reference, don't re-litigate.
+
+## Step log (notable decisions)
+- Step 1: socket.io pinned at ^4.8.4 (npm latest 4.x); npm default cache had root-owned files, installs need `--cache /tmp/npm-cache-drawsome` (or fix ~/.npm ownership).
