@@ -175,8 +175,8 @@
 - **Acceptance:** code review + `grep -c "io(" public/js/net.js` ≥ 1; every event name in the file appears in the Cross-step contract; `grep -c "export" public/js/net.js` ≥ 1.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/js/net.js — `createNet({onStatus})`: same-origin `io()`, guards missing client script, status callback for connect/disconnect/connect_error; returns `{socket, on, emit, disconnect, id}`. Contract event names documented in header comment only (main.js maps them). Greps: io(=1, export=1; `node --check` OK. Executed directly by parent.
 
 ## Step 13 — public/js/ui.js (DOM helpers)
 - **Goal:** Implement DOM helpers used by other modules: `showScreen(id)`, `setPlayer(slot, {username, flag, flagUrl})` (flag next to name: `<img src=flagUrl>` when `flagUrl` set, else emoji text), `pushFeed(text)`, `setTimer(fraction)`, `setRound(n)`, `setRole(role)`.
