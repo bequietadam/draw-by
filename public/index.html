@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>drawsome — draw &amp; guess</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <main>
+    <!-- ===== LOBBY ===== -->
+    <section id="screen-lobby" aria-labelledby="lobby-title">
+      <h1 id="lobby-title">drawsome</h1>
+
+      <div class="lobby-panel">
+        <label for="username-input">Username</label>
+        <input id="username-input" type="text" maxlength="20" autocomplete="nickname"
+               placeholder="your name">
+
+        <label for="country-select">Country</label>
+        <select id="country-select">
+          <option value="">— pick a country —</option>
+          <!-- options populated at runtime from shared/countries.js (single source) -->
+        </select>
+
+        <label for="timer-select">Turn timer</label>
+        <select id="timer-select">
+          <option value="30">30s</option>
+          <option value="60" selected>60s</option>
+          <option value="90">90s</option>
+          <option value="210">210s</option>
+          <option value="null">Unlimited</option>
+        </select>
+
+        <button id="quick-match" type="button">Quick match</button>
+
+        <div class="room-ui">
+          <button id="room-create" type="button">Create room</button>
+          <label for="room-code">Room code</label>
+          <input id="room-code" type="text" maxlength="5" autocapitalize="characters"
+                 placeholder="ABC12" autocomplete="off">
+          <button id="room-join" type="button">Join room</button>
+        </div>
+
+        <p id="lobby-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- ===== GAME ===== -->
+    <section id="screen-game" hidden aria-labelledby="game-title">
+      <h1 id="game-title" class="visually-hidden">Game</h1>
+
+      <header class="game-hud">
+        <span id="round" aria-label="Round">Round –</span>
+        <span id="timer" aria-label="Turn timer">–</span>
+        <span id="role-badge" aria-label="Your role"></span>
+      </header>
+
+      <div class="game-main">
+        <div class="canvas-wrap">
+          <canvas id="canvas" width="800" height="600" aria-label="Drawing canvas"></canvas>
+          <div class="draw-controls">
+            <label for="color-picker">Color</label>
+            <input id="color-picker" type="color" value="#111111">
+            <label for="size-picker">Size</label>
+            <input id="size-picker" type="range" min="2" max="40" value="6">
+            <button id="screenshot-btn" type="button">Screenshot</button>
+          </div>
+        </div>
+
+        <aside class="guess-side">
+          <div id="feed" aria-label="Game feed" aria-live="polite"></div>
+          <form id="guess-form">
+            <label for="guess-input" class="visually-hidden">Your guess</label>
+            <input id="guess-input" type="text" autocomplete="off" placeholder="type a guess…">
+            <button type="submit">Send</button>
+          </form>
+          <button id="giveup-btn" type="button" hidden>Give up &amp; reveal word</button>
+          <div id="next-timer-control" aria-label="Timer for next game">
+            <label for="next-timer-select">Next game timer</label>
+            <select id="next-timer-select">
+              <option value="30">30s</option>
+              <option value="60" selected>60s</option>
+              <option value="90">90s</option>
+              <option value="210">210s</option>
+              <option value="null">Unlimited</option>
+            </select>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

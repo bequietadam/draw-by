@@ -28,9 +28,13 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
 - Step 8: server/index.js bootstrap — express ^5.3.0, port 3000, curl 200/200, clean
   shutdown. INCIDENT: two consecutive subagent deaths with ZERO output (no files/commits);
   parent executed this step directly (smallest step: 1 file + 1 install + curl).
+- Step 9: public/index.html — all acceptance greps pass (10 ids, timer values, module+
+  socket.io loads). INCIDENT continued: third consecutive zero-output subagent death →
+  3-strike rule hit → parent executes steps directly for now. Policy: try one subagent per
+  NEW step; on another zero-output death, revert to direct execution.
 
 ## NEXT
-- Step 9: public/index.html (page structure).
+- Step 10: public/css/tokens.css (design tokens).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -63,7 +67,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 9 — public/index.html (page structure; see PLAN.md Step 9).
+- Step 10 — public/css/tokens.css (design tokens; see PLAN.md Step 10).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

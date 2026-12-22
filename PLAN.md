@@ -145,8 +145,8 @@
 - **Acceptance:** `grep -c 'id="screen-lobby"' public/index.html` = 1, same for `screen-game`, `canvas`, `guess-input`, `username-input`, `country-select`, `quick-match`, `room-code`, `timer-select`, `giveup-btn`; `grep -cE 'value="30"|value="60"|value="90"|value="210"' public/index.html` ≥ 4; `grep -c 'socket.io/socket.io.js' public/index.html` ≥ 1; `grep -c 'type="module"' public/index.html` ≥ 1; code review: timer option for unlimited maps to `null` and 60 is the preselected default.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/index.html — lobby (username, empty country-select filled at runtime, quick-match, room UI, timer-select 30/60/90/210/Unlimited with 60 selected, Unlimited=value "null") + game screen (canvas, color/size controls, guess form, feed, HUD round/timer/role, hidden giveup-btn, next-game timer control); socket.io + module loads. Executed directly by parent after three consecutive zero-output subagent deaths.
 
 ## Step 10 — public/css/tokens.css (design tokens)
 - **Goal:** Define the neo-brutalist token layer in `:root`: flat bold palette (≥8 colors), 3px border width, hard offset shadows (e.g. `4px 4px 0`), wobbly border-radius values, `--wobble` keyframes, font stacks.
