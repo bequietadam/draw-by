@@ -85,8 +85,8 @@
 - **Acceptance:** node smoke (heredoc or `node --input-type=module -e ...`) creates a game, applies a correct guess → turn advances + roles swapped; `tick` past deadline → advances; after 6 turns `phase==='ended'`; wrong guess leaves state unchanged; `createGame({timerSeconds: null})` → `tick` far past any deadline does NOT advance; `giveUp(state)` → turn ends with `guesserCorrect:false`; `RULES.TIMER_OPTIONS` deep-equals `[30,60,90,210]` and `RULES.DEFAULT_TIMER_SECONDS === 60`; prints `RULES OK`.
 - **Verify:** the node smoke command written into the step commit message
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `server/rules.js` ships `RULES` (incl. `TIMER_RATE_LIMIT`) + `createGame` + pure `pickWord`/`applyGuess`/`tick`/`advance`/`giveUp`; immutable convention (functions return new state), mulberry32 PRNG in `state.rngState` for seeded determinism, `lastResult` carries the giveup word reveal. Smoke (in commit body) prints `RULES OK`.
 
 ## Step 5 — server/pairing.js (quick match + private rooms)
 - **Goal:** Implement in-memory pairing: FIFO `quickMatch(socketId)` queue, `createRoom(socketId)` → 5-char code from the unambiguous alphabet, `joinRoom(socketId, code)`, and `leave(socketId)` cleanup; wrong/unknown codes rejected.
