@@ -38,9 +38,13 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   box-shadow=8, zero hex colors pass. Executed directly by parent.
 - Step 12: public/js/net.js — createNet wrapper + status callback; greps pass,
   `node --check` OK. Executed directly by parent.
+- Step 13: public/js/ui.js — 6 DOM helpers, all ids verified; `node --check` OK.
+  KNOWN GAP (non-blocking): .player-chip/.player-name/.player-flag classes used by
+  setPlayer have no styles in app.css (step 11 committed earlier; chips render
+  unstyled). Fix = appended step if user wants; never edit step 11 retroactively.
 
 ## NEXT
-- Step 13: public/js/ui.js (DOM helpers).
+- Step 14: public/js/lobby.js (profile + pairing UI).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -73,7 +77,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 13 — public/js/ui.js (DOM helpers; see PLAN.md Step 13; Reads: public/index.html).
+- Step 14 — public/js/lobby.js (profile + pairing UI; see PLAN.md Step 14; Reads: shared/countries.js, public/js/net.js).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

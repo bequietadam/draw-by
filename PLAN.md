@@ -185,8 +185,8 @@
 - **Acceptance:** `grep -cE "export (function|const)" public/js/ui.js` ≥ 6; every id referenced exists in `public/index.html` (code review against step 9's ids).
 - **Verify:** the grep command + code review
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/js/ui.js — showScreen/setPlayer (flagUrl→img else emoji, per contract)/pushFeed (textContent, autoscroll)/setTimer (--timer-fraction + data-state ok/warn/danger; null→"∞")/setRound/setRole; 6 exports; all ids verified against index.html; `node --check` OK. Known gap: .player-chip/.player-name/.player-flag classes unstyled (step 11 predates them) — candidate for a later styling pass. Executed directly by parent.
 
 ## Step 14 — public/js/lobby.js (profile + pairing UI)
 - **Goal:** Implement lobby behavior: auto-detect country from `Intl.DateTimeFormat().resolvedOptions().timeZone` via `shared/countries.js`, populate the override dropdown from `COUNTRIES` (Palestine included), validate username, wire quick-match / create-room / join-room buttons to net events, and wire the timer selector: on change emit `timer:set {seconds}` (`null` for Unlimited, next-game-only semantics noted in UI); on `timer:error {remainingSeconds}` show the remaining ban and disable the selector until it expires.
