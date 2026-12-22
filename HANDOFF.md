@@ -37,8 +37,12 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
 - ENVIRONMENT: npm default cache ~/.npm is root-owned → EPERM on all npm commands. Workaround
   (proven in step 1): `npm install --cache /tmp/npm-cache-drawsome`. User may `sudo chown` ~/.npm.
 
+- STEP 2b split (2026-12-22): first 2b child ran out of room with zero files written → split
+  into 2b1 (catalonia+scotland), 2b2 (basque+galicia), 2b3 (wales+brittany), 2b4 (sicily+sardinia);
+  descriptions pre-supplied in each kickoff to avoid research context burn.
+
 ## Exact next step
-- Step 2 — shared/countries.js (country dataset + tz resolver + curated regions A/B).
+- Step 2b1 — public/flags/catalonia.svg + scotland.svg (see PLAN.md Step 2b).
 
 ## Open BLOCKED
 - none.
