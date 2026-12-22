@@ -17,18 +17,22 @@ export function showScreen(id) {
  * slot: 'you' | 'opponent'. profile: {username, flag, flagUrl}.
  * Flag rule (Cross-step contract): flagUrl set → <img src=flagUrl>,
  * else the flag emoji as text.
+ * Chip lives in `.hud-players` (fallback: `.game-hud`) and ends with a
+ * `.player-score` span that resets to 0 on every rebuild.
  */
 export function setPlayer(slot, profile) {
   const hud = document.querySelector('.game-hud');
   if (!hud || !profile) return;
-  let chip = hud.querySelector(`[data-slot="${slot}"]`);
+  const container = document.querySelector('.hud-players') ?? hud;
+  let chip = container.querySelector(`[data-slot="${slot}"]`);
   if (!chip) {
     chip = document.createElement('span');
     chip.className = 'player-chip';
     chip.dataset.slot = slot;
-    hud.appendChild(chip);
+    container.appendChild(chip);
   }
   chip.textContent = ''; // clear, then rebuild safely
+  chip.dataset.username = profile.username ?? ''; // game.js matches chips by username
   const name = document.createElement('span');
   name.className = 'player-name';
   name.textContent = profile.username ?? '';
@@ -47,6 +51,10 @@ export function setPlayer(slot, profile) {
     em.textContent = profile.flag;
     chip.appendChild(em);
   }
+  const score = document.createElement('span');
+  score.className = 'player-score';
+  score.textContent = '0';
+  chip.appendChild(score);
 }
 
 /** Append one line to the game feed (auto-scrolls). */

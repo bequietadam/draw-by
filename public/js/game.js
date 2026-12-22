@@ -11,6 +11,8 @@
 //                score, points}
 //               reason: 'correct'|'timeout'|'giveup'; final: true on the last turn;
 //               score: [{username, points}, {username, points}] (player0/player1 order);
+//               also feeds the header chips' .player-score spans (matched by
+//               data-username; missing chips/spans are silently skipped);
 //               points: points earned this round (0 when nobody guessed)
 //   game:end    {turnsPlayed}
 
@@ -222,6 +224,17 @@ export function initGame(net, { onGameEnd } = {}) {
     }
     // giveup reveal (step 15b): word is broadcast to BOTH players
     if (payload.word) pushFeed(`The word was: ${payload.word}`);
+    // header-additions (H4): feed turn:end's score into the header chips'
+    // .player-score spans. Dataset matching (not a CSS attribute selector)
+    // avoids escaping issues with odd usernames; missing chips/spans are
+    // silently skipped.
+    for (const e of payload.score ?? []) {
+      const chip = [...document.querySelectorAll('.player-chip')].find(
+        (c) => c.dataset.username === e?.username
+      );
+      const scoreEl = chip?.querySelector('.player-score');
+      if (scoreEl) scoreEl.textContent = String(e?.points ?? 0);
+    }
     // round-flow (step 4) + polish step 7 (assumption 4): won/lost banner with
     // the running score on non-final turns; on the FINAL turn the banner shows
     // the final score instead and stays visible until the user clicks Home.

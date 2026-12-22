@@ -211,6 +211,28 @@ button:disabled {
 
 #home-btn { margin-left: auto; }
 
+/* player chips: stacked vertically, score pinned to each row's right end */
+.hud-players {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+
+.player-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 120px;
+}
+
+.player-score {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
 /* --- round banner (fixed overlay card) --------------------------------- */
 #round-banner {
   position: fixed;
