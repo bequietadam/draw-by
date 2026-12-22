@@ -112,5 +112,19 @@ Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client).
 - Trailing-newline CORRECTION: app.css had NO trailing newline at step-3 start despite step 2's
   report; step 3 appended one — file is 495 lines ending `}\n`. Treat "ends with newline" as the
   current truth.
-- Steps 4–5 TODO: step 4 = font-size system (app.css); step 5 = room-ui restructure
-  (index.html + app.css).
+- INCIDENT (step 4 child): runtime reported failed-after-send-message; verified DONE on disk
+  (commit 965e136 at branch tip, tree clean, acceptance greps match the child's report — 9×
+  1.15em, label 0.95em/0.9em, braces 86/86, trailing newline) → treated DONE, no re-run
+  (failure-table §2; same pattern as the planning-phase INCIDENT above).
+- Step 4 DONE — commit 965e136 ([feat/mvp]) step 4: font-size system — 1.15em/0.95em normal,
+  1em/0.9em below 640 (app.css +34/-11, now 518 lines). Body base kept 16px; em used everywhere
+  (rendered 18.4px/15.2px normal, 16px/14.4px <640); only compounding case was #home-btn inside
+  .game-hud → explicit 1em guard (:217). Media block carries all 1em/0.9em counterparts (id-level
+  where specificity demands). Braces 86/86; SMOKE PASS.
+- Step 4 visual-review FLAGS (no vision): h1 display clamp kept (heading, not body text);
+  #country-trigger 1.3rem flag glyph kept; .flag-img height:1em scales with #country-list li
+  1.15em (flags ~16→18.4px normal); #quit-notice grew 15.2→18.4px (was 0.95rem — now TEXT per
+  "all texts"); #lobby-status min-height / #room-code letter-spacing / #timer min-width scale
+  with their font-size (em-based, declarations untouched).
+- Step 5 TODO: room-ui restructure — Create room alone on line 1; Join + "Room code" label +
+  input on line 2 below it (input right of Join). index.html + app.css.
