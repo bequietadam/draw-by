@@ -211,6 +211,15 @@ button:disabled {
 
 #home-btn { margin-left: auto; }
 
+/* players + home grouped as one flex item: sits inline when the row fits,
+   wraps as a whole unit (full width of the second line) when it doesn't */
+.hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 auto;
+}
+
 /* player chips: stacked vertically, score pinned to each row's right end */
 .hud-players {
   display: flex;
@@ -321,6 +330,10 @@ button:disabled {
   background: var(--c-purple);
   color: var(--c-surface);
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
 }
 
 /* --- guess side -------------------------------------------------------- */
