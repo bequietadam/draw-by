@@ -95,8 +95,8 @@
 - **Acceptance:** node check: two quickMatch calls pair and return both ids; `createRoom` code matches `/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/`; `joinRoom` with that code pairs; unknown code returns null; prints `PAIRING OK`.
 - **Verify:** the node check command
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `server/pairing.js` module-level singleton: FIFO `quickMatch` → `[first, second]` or null; `createRoom` → unique 5-char code (crypto randomInt, retry on collision); `joinRoom` validates the locked pattern, returns `{host, guest}` or null; `leave` cleans queue+room, returns whether anything was removed. Lifecycle: room NOT destroyed on pairing completion — destroyed when the last player leaves (stale codes dead). Smoke in commit body prints `PAIRING OK`.
 
 ## Step 6 — server/game.js (GameRoom: rules + timers + events)
 - **Goal:** Implement `GameRoom` binding `rules.js` state to real timers and an `onEvent(name, payload)` callback, constructed with a per-game timer config (`timerSeconds` passed in at game start — the connecting players' stored preference; `null` = unlimited → no timeout timer scheduled, `turn:start` carries `endsAt: null`): `turn:start` (role, wordLength, round, endsAt), word revealed only to drawer, `turn:end` (guesserCorrect, next roles, and `word` on giveup), `game:end`; `giveUp()` (called for the current drawer) ends the turn via `rules.giveUp` and emits `turn:end` with `guesserCorrect:false` + `word` to BOTH players; a player disconnect calls `abort()`.
