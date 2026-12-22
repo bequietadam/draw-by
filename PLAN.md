@@ -205,8 +205,8 @@
 - **Acceptance:** `grep -c "pointerdown" public/js/game.js` ≥ 1; `grep -c "pointermove" public/js/game.js` ≥ 1; `grep -c "game:draw" public/js/game.js` ≥ 1; `grep -c "game:guess" public/js/game.js` ≥ 1; code review: local guess also lowercased/trimmed before send; unlimited mode renders no countdown.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/js/game.js part 1 — `initGame(net, {onGameEnd})`: pointer-event drawing (coords mapped CSS→800×600, incremental `game:draw` segments with last point), inbound stroke rendering (dots for taps), guess form (trim+lowercase before `game:guess`), turn:start role UI (drawer word on role-badge, guesser focus), countdown via endsAt−receivedAt fraction → ui.setTimer; unlimited (endsAt null) → no interval, "∞", no bar. Greps: pointerdown/pointermove/game:draw/game:guess all ≥1; syntax OK. Executed directly by parent.
 
 ## Step 15b — public/js/game.js part 2 (give-up button + timer-change control)
 - **Goal:** Extend `public/js/game.js`: wire `#giveup-btn` (visible to the drawer only while the game is unlimited) to emit `game:giveup`; add the compact game-screen timer-change control emitting `timer:set {seconds}` labelled "applies to next game"; handle the giveup `turn:end` word reveal (show the revealed word to both players).
