@@ -1,6 +1,6 @@
 # HANDOFF — draw-by — polish
 
-Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client). Phase: polish — 4 small additions: quit notice for the other player, lobby-only timer, round scoring (winner = time-left points), lobby country flag dropdown. Branch: feat/mvp (user-managed, staying).
+Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client). Phase: polish — 4 small additions: quit notice for the other player, lobby-only timer, round scoring (winner = time-left points), lobby country flag dropdown. Branch: feat/mvp (user-managed, staying). Status: EXECUTION COMPLETE — all 16 steps (1–15 + 7b) done, final review passed, phase commit 9883d78 made, FINAL GATE closed.
 
 ## DONE
 - Routing: new objective after round-flow FINAL GATE closed → new named plan set (PLAN-polish.md + CONTEXT-polish.md), status-fields progress mode, work on feat/mvp.
@@ -28,10 +28,12 @@ Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client).
 - Step 15 DONE (review-defect fix) — public/js/lobby.js: both class toggles → hidden PROPERTY (open: `countryList.hidden = !countryList.hidden` :158; close: `= true` :75; aria-expanded synced); greps 0/3; node --check OK; CONTEXT +2 lines. Dropdown now opens/closes via the attribute.
 
 ## NEXT
-- FINAL GATE: phase commit (code + PLAN + CONTEXT + HANDOFF, fixes noted in body — round-flow precedent) → HANDOFF execution-complete refresh → docs commit. Then stop (nothing beyond the gate).
+- Nothing — FINAL GATE closed. Phase commit 9883d78 ([feat/mvp]) + docs commit (this refresh).
+  Remaining user-side items (no loop action): own visual review of toast/banners/widget styling
+  (no vision in the loop); push feat/mvp when ready (pushes stay user-managed).
 
 ## Exact next step
-- Parent: make the single phase commit, then the docs commit. No further steps.
+- None. The loop stops here; resume via NEW-SESSION-PROMPT.md only if new work is requested.
 
 ## Decisions & gotchas (≤12 bullets)
 - Prior phases read-only context: PLAN.md (mvp) + PLAN-round-flow.md, both gate-closed; their locked decisions are inherited (Assumptions in PLAN-round-flow.md).

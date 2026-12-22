@@ -71,3 +71,7 @@ server on :3000, no build step.
   `game:left` username assertion confirms step 3's payload end-to-end. Phase E2E gate passed.
 - (polish, step 15) Convention: show/hide UI via the `hidden` PROPERTY (reflects to the attribute;
   global `[hidden]` rule app.css:20) — never a `.hidden` class (no such rule); lobby.js now property-based.
+- (polish, FINAL GATE) Phase EXECUTION COMPLETE 2026-12-22: 16/16 steps (1–15 + 7b) DONE; final
+  review passed (all acceptance met, smoke re-run fresh SMOKE PASS 31 checks); step 15 fixed the
+  review-found dropdown defect; phase commit 9883d78 on feat/mvp (commit-at-end). Visuals unverified
+  (no vision) — flagged for the user's own review.
