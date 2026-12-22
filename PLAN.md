@@ -195,8 +195,8 @@
 - **Acceptance:** `grep -c "resolvedOptions().timeZone" public/js/lobby.js` ≥ 1; `grep -c "COUNTRIES" public/js/lobby.js` ≥ 1; `grep -cE "match:quick|room:create|room:join" public/js/lobby.js` ≥ 3; `grep -c "timer:set" public/js/lobby.js` ≥ 1; `grep -c "timer:error" public/js/lobby.js` ≥ 1; code review: manual dropdown selection overrides auto-detect; selector defaults to 60 and is disabled while a ban is active.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/js/lobby.js — `initLobby(net, {onPaired, onRoomCreated})`: dropdown from COUNTRIES (flag emoji as text), tz auto-detect via countryFromTimezone with permanent manual override, profile validation, quick/create/join buttons (profile:set then action; code regex-validated), timer:set next-game-only emits, timer:error ban UI (disable + live countdown + re-enable), profile:error/paired/room:created handlers. Greps: tz=1, COUNTRIES=2, pairing=4, timer:set=2, timer:error=1; syntax OK. Executed directly by parent.
 
 ## Step 15a — public/js/game.js part 1 (drawing + guesses + role UI)
 - **Goal:** Implement the game screen logic: pointer-event drawing that emits `game:draw` stroke segments, color/size pickers, guess input emitting `game:guess`, incoming stroke rendering, role-dependent UI (drawer sees word, guesser sees input), timer/round display hooks — `turn:start.endsAt === null` (unlimited) renders no countdown bar / shows "∞" instead.
