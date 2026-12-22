@@ -65,8 +65,8 @@
 - **Acceptance:** `ls public/flags/*.svg | wc -l` prints `8` and `for f in public/flags/*.svg; do head -c 4 "$f" | grep -q '<svg'; done && echo ok` prints `ok`. No visual verification (vision:no) — user reviews the assets visually when convenient; shapes are hand-written from documented flag descriptions.
 - **Verify:** the commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** 8 hand-authored SVGs in public/flags/ (viewBox 0 0 3 2, plain geometry). Split into sub-steps 2b1–2b4 after the first child ran out of room; descriptions pre-supplied in kickoffs. Awaiting the user's visual review (no vision in loop).
 
 ## Step 3 — server/words.js (embedded word list)
 - **Goal:** Embed ~300 curated, common, drawable single-word English nouns as `export const WORDS`.
