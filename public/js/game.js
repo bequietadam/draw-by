@@ -38,6 +38,7 @@ export function initGame(net, { onGameEnd } = {}) {
   let countdown = null;     // setInterval handle for the current turn
   let turnEndsAt = null;    // ms epoch, null = unlimited
   let turnStartedAt = 0;    // client receive time, for the fraction denominator
+  let currentWord = null;   // drawer's word for the current turn (screenshot hook)
 
   // --- coordinate mapping: CSS-scaled canvas → 800×600 space ------------
   function toCanvasCoords(e) {
@@ -162,6 +163,7 @@ export function initGame(net, { onGameEnd } = {}) {
   // --- server events -------------------------------------------------------
   net.on('turn:start', (payload = {}) => {
     role = payload.role ?? null;
+    currentWord = role === 'drawer' ? (payload.word ?? null) : null;
     setRound(payload.round ?? 1);
     setRole(role);
     if (role === 'drawer') {
@@ -193,6 +195,7 @@ export function initGame(net, { onGameEnd } = {}) {
   net.on('turn:end', (payload = {}) => {
     stopCountdown();
     turnEndsAt = null;
+    currentWord = null;
     if (giveupBtn) giveupBtn.hidden = true;
     if (payload.guesserCorrect) {
       pushFeed(`${payload.guesserUsername ?? 'Someone'} guessed it! ✅`);
@@ -207,6 +210,7 @@ export function initGame(net, { onGameEnd } = {}) {
     stopCountdown();
     role = null;
     turnEndsAt = null;
+    currentWord = null;
     if (giveupBtn) giveupBtn.hidden = true;
     pushFeed(`Game over — ${payload.turnsPlayed ?? '?'} turns played.`);
     if (onGameEnd) onGameEnd();
@@ -215,6 +219,11 @@ export function initGame(net, { onGameEnd } = {}) {
   return {
     get role() {
       return role;
+    },
+    // Drawer's current word (null for guessers / between turns) — consumed by
+    // main.js's screenshot hook (step 17 enabler; already in client memory).
+    get word() {
+      return currentWord;
     },
   };
 }

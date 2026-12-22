@@ -59,8 +59,13 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   assertions true (catalonia flagUrl, null emoji flag, opponent null flagUrl,
   opponent emoji). Commit carries the honest marker.
 
+- Step 17: public/js/main.js — wiring + event→owner map + onAny coverage guard;
+  screenshot hook. Includes a small ADDITIVE enabler in game.js (currentWord
+  tracking + `word` getter — step 17's Reads include game.js; recorded here for
+  honesty). Greps + syntax pass. Executed directly by parent.
+
 ## NEXT
-- Step 17: public/js/main.js (wiring).
+- Step 18: scripts/smoke.mjs (two-client smoke test; needs socket.io-client dep).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -93,7 +98,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 17 — public/js/main.js (wiring; see PLAN.md Step 17; Reads: public/js/net.js, public/js/game.js).
+- Step 18 — scripts/smoke.mjs (two-client smoke test; see PLAN.md Step 18; Reads: server/handlers.js).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

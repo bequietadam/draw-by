@@ -244,8 +244,8 @@
 - **Acceptance:** `grep -c "import" public/js/main.js` ≥ 5; `grep -cE "turn:start|game:stroke|game:guess|turn:end|game:end" public/js/main.js` ≥ 5; `grep -c "timer:error" public/js/main.js` ≥ 1; code review: no unhandled server event from the contract (incl. `timer:error`).
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** public/js/main.js — imports net/ui/lobby/game/screenshot (5); event→owner map (one line per contract event) + CONTRACT_EVENTS set + onAny coverage guard (unhandled events warned, never swallowed); onPaired → screen-game + player chips; onGameEnd → lobby; screenshot hook uses game.word getter (small additive enabler in game.js: currentWord tracking + getter, recorded in HANDOFF). Greps: import=5, events=7, timer:error=2; syntax OK. Executed directly by parent.
 
 ## Step 18 — scripts/smoke.mjs (two-client smoke test)
 - **Goal:** Write a scripted smoke test using `socket.io-client` that spawns `node server/index.js`, connects two clients, profiles them, quick-matches, plays one full turn (drawer guesses via the guesser client) and asserts `turn:end` with `guesserCorrect:true`, then asserts the game reaches `game:end` after simulated fast turns (or aborts cleanly) — exiting non-zero on any failure. If cheap, add: (a) client A fires 11 `timer:set` in one second → assert a `timer:error {remainingSeconds > 0}` arrives; (b) a second game started with A's stored unlimited preference (`timer:set {seconds: null}` before matchmaking) → `turn:start.endsAt === null`, then A (drawer) emits `game:giveup` → assert `turn:end` with `guesserCorrect:false` and the word revealed to both.
