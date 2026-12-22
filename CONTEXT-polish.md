@@ -103,3 +103,24 @@ server on :3000, no build step.
   8px 12px, #guess-form align-items:center; square icon buttons and color/size pickers
   intentionally excluded. SMOKE PASS. Batch FINAL GATE closed — visuals await the user's own
   review (no vision in the loop). app.css now ends WITH a trailing newline (step 2 added it).
+
+## Post-gate round 2 — user feedback (2026-12-23)
+- User follow-ups after batch 1: (a) .draw-controls padding 0 10px + .hud-players padding 0 5px;
+  (b) font-size system; (c) sub-640 lobby controls (#room-code 4px 12px, #country-trigger 36×36,
+  #timer-select 8px 12px — it's a <select>, the button rule never matched) + country-trigger
+  radius copied verbatim from .lobby-panel input/select ("simple uniform radius like other
+  inputs" — the inputs' actual irregular value 10px 14px 12px 16px / …); (d) lobby room-ui
+  restructure. Steps 3–5, commits 3fbe7d0 / 965e136 / 83c6b9c on feat/mvp.
+- Font system (step 4): body base kept 16px; em everywhere — normal: ALL text 1.15em, labels
+  0.95em (user Q&A: "all texts apart from labels"); <640px: 1em / 0.9em; Color/Size labels and
+  #feed chat messages at LABEL size. Only compounding case: #home-btn inside .game-hud → explicit
+  1em guard. Exceptions kept (flagged for the user's visual review): h1 display clamp (heading),
+  #country-trigger 1.3rem flag glyph; side effects: .flag-img height:1em and #quit-notice scale
+  with their font-size.
+- room-ui restructure (step 5): .room-ui → flex column (Create room alone on line 1); new
+  .join-row (flex, wrap, gap 10px) holds Join + "Room code" label + input in order (user: label+
+  input "to the right of the Join Room button", the pair "occupy a line below the Create Room
+  button"). Wrap added for ~320px viewports (line 2 ≳280px vs ~250px inner panel width).
+- ROUND 2 FINAL GATE closed 2026-12-23. Visuals await the user's review (no vision in the loop);
+  pushes stay user-managed. Port 3000 gotcha (stale dev server blocks smoke) lives in
+  HANDOFF-polish.md round-2 section.

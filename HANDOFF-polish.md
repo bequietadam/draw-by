@@ -126,5 +126,13 @@ Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client).
   1.15em (flags ~16→18.4px normal); #quit-notice grew 15.2→18.4px (was 0.95rem — now TEXT per
   "all texts"); #lobby-status min-height / #room-code letter-spacing / #timer min-width scale
   with their font-size (em-based, declarations untouched).
-- Step 5 TODO: room-ui restructure — Create room alone on line 1; Join + "Room code" label +
-  input on line 2 below it (input right of Join). index.html + app.css.
+- Step 5 DONE — commit 83c6b9c ([feat/mvp]) step 5: lobby room-ui — create on first line,
+  join+room-code on second (index.html + app.css, +15/-6): .room-ui → flex column (Create alone
+  on line 1); new .join-row (flex, wrap, gap 10px) holds Join + "Room code" label + input in
+  order. Wrap added for ~320px viewports (line 2 ≳280px vs ~250px inner panel width). Ids intact,
+  lobby.js untouched. Braces 87/87; SMOKE PASS.
+- ROUND 2 COMPLETE 2026-12-23: steps 3–5 DONE (3fbe7d0, 965e136, 83c6b9c) — FINAL GATE closed
+  for round 2; CONTEXT-polish.md carries the round-2 closing entry (user convention).
+  User-side items (no loop action): own visual review (esp. the step-4 flags: title clamp kept,
+  toast/flag-glyph scaling, quit-notice now 18.4px); push feat/mvp when ready (pushes stay
+  user-managed).
