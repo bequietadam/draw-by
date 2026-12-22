@@ -84,3 +84,33 @@ Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client).
   push feat/mvp when ready (pushes stay user-managed).
 - Batch knobs: Commits per-step — Checkpoints every step — HANDOFF-polish refresh after each step
   (user-directed). The polish-phase knobs above remain the record for that closed phase.
+
+## Round 2 — user feedback (2026-12-22, post-gate UI batch)
+- New user tweaks after batch 1 closed; SMALL ADDITION steps 3–5 on feat/mvp, same knobs
+  (per-step commits, checkpoint per step, HANDOFF refresh per step; CONTEXT-polish entry at
+  round end per the user's batch-1 convention).
+- Round 2 items: (a) `.draw-controls` padding 0 10px + `.hud-players` padding 0 5px; (b) font-size
+  system — normal: ALL text 1.15em / labels 0.95em; <640px: text 1em / labels 0.9em; color+size
+  picker labels AND chat/feed messages at LABEL size; (c) <640px: #room-code padding 4px 12px,
+  #country-trigger 36×36, #timer-select compact padding; country-trigger radius = the lobby
+  inputs' exact value (user: "simple uniform radius like other inputs" — the inputs actually use
+  the irregular `10px 14px 12px 16px / 14px 10px 16px 12px`; copied verbatim per user intent);
+  (d) lobby room-ui restructure: Create room alone on line 1; Join + "Room code" label + input on
+  line 2 below it, input to the right of Join.
+- User Q&A decisions: font system covers all texts except labels (display title/heading keeps its
+  clamp size — flagged as a decision for the user's visual review); lobby tweaks are <640px ONLY;
+  trigger radius matches the inputs.
+- Step 3 DONE — commit 3fbe7d0 ([feat/mvp]) step 3: container paddings + sub-640 lobby controls +
+  trigger radius (app.css +13/-6): .hud-players 0 5px (:229), .draw-controls 0 10px (:318); media
+  block += #room-code 4px 12px / #country-trigger 36×36 / #timer-select 8px 12px (it's a <select> —
+  the button rule never matched; user's own observation); trigger radius copied verbatim from
+  .lobby-panel input/select (:113) with a matching comment. Braces 76/76; SMOKE PASS.
+- ENVIRONMENT GOTCHA: port 3000 was held by a STALE dev server (PID 73257, pre-round-flow build,
+  attached to /dev/ttys005) → smoke EADDRINUSE + false timeouts vs stale code. USER stopped it
+  manually (do not kill processes — ask). Port is hardcoded (server/index.js:11, smoke.mjs:24);
+  ps/lsof are sandbox-blocked in this environment.
+- Trailing-newline CORRECTION: app.css had NO trailing newline at step-3 start despite step 2's
+  report; step 3 appended one — file is 495 lines ending `}\n`. Treat "ends with newline" as the
+  current truth.
+- Steps 4–5 TODO: step 4 = font-size system (app.css); step 5 = room-ui restructure
+  (index.html + app.css).
