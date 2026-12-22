@@ -13,6 +13,8 @@
 //     onEvent,               // (name, payload, playerIndex?) — see below
 //     seed, words, now,      // optional, forwarded to rules.createGame (tests)
 //     timeoutMs,             // optional override of the scheduled delay (tests)
+//     advanceDelayMs,        // optional round-end wait length, ms (default
+//                            //   60_000); handlers pass ROUND_ADVANCE_MS from env
 //   })
 //   The first `turn:start` fires immediately on construction.
 //
@@ -27,11 +29,14 @@
 // Event payloads (locked contract, PLAN Cross-step notes):
 //   turn:start {role: 'drawer'|'guesser', round, turns, wordLength, endsAt}
 //               (+ word on the drawer's copy only; endsAt is epoch ms or null)
-//   turn:end   {guesserCorrect, guesserUsername, nextRound,
+//   turn:end   {guesserCorrect, guesserUsername, nextRound, reason, final,
 //               roles: {drawer, guesser}, word?}
 //               — roles/nextRound describe the UPCOMING turn (usernames);
 //               after the final turn they describe the ended game's last round.
 //               `word` present only on the giveup reveal.
+//               `reason`: 'correct'|'timeout'|'giveup' (why the turn ended);
+//               `final`: was this the last turn? final → game:end follows
+//               (no round wait); otherwise the room waits for both players.
 //   game:end   {turnsPlayed}
 //
 // Lifecycle:
@@ -40,16 +45,24 @@
 //                 emits turn:end with guesserCorrect:false + word to BOTH.
 //   tick(now)     caller-driven clock (default Date.now()); fires the turn-end
 //                 flow if the deadline passed. Unlimited mode never expires.
+//   markRoundReady(playerIndex) round-end wait vote (one per player per wait);
+//                 when BOTH players are ready the next turn starts immediately.
+//   get waitingForNext() true while the room holds the next turn behind the
+//                 both-ready wait (auto-advance timer pending).
 //   abort()       player disconnected: clear all timers, silence the room.
 //
 // Timers: one setTimeout per turn (timerSeconds * 1000, or `timeoutMs` when
-// overridden). Unlimited mode (timerSeconds === null) schedules NO timeout
-// timer. All timers are cleared on turn transitions, game end, and abort().
+// overridden), plus one unref'd round-advance timer during the round-end wait
+// (advanceDelayMs, default 60_000 — auto-advances when nobody votes).
+// Unlimited mode (timerSeconds === null) schedules NO timeout timer.
+// All timers are cleared on turn transitions, game end, and abort().
 
 import * as rules from './rules.js';
 
 export class GameRoom {
-  constructor({ players, timerSeconds, onEvent, seed, words, now, timeoutMs } = {}) {
+  #waiting = false; // round-end wait: true while both-ready votes are pending
+
+  constructor({ players, timerSeconds, onEvent, seed, words, now, timeoutMs, advanceDelayMs = 60_000 } = {}) {
     if (!Array.isArray(players) || players.length !== 2) {
       throw new Error('GameRoom requires exactly two players');
     }
@@ -63,8 +76,11 @@ export class GameRoom {
     this.onEvent = onEvent;
     this.timerSeconds = timerSeconds;
     this.timeoutMs = timeoutMs; // optional scheduled-delay override (tests)
+    this.advanceDelayMs = advanceDelayMs; // round-end wait length (ms)
     this.state = rules.createGame({ words, seed, now, timerSeconds });
     this.turnTimer = null;
+    this.advanceTimer = null; // pending round auto-advance (round-end wait)
+    this.roundReady = [false, false]; // round:next votes during the wait
     this.aborted = false;
     this.#startTurn();
   }
@@ -83,7 +99,21 @@ export class GameRoom {
   // --- turn flow ----------------------------------------------------------
 
   #startTurn() {
-    const s = this.state;
+    // Leaving the round-end wait (auto-advance fired or both players ready).
+    this.#clearAdvanceTimer();
+    this.#waiting = false;
+    this.roundReady = [false, false];
+    let s = this.state;
+    // Step 1b: rules.nextTurn (rules.js:135) sets the NEXT round's deadline
+    // when the turn advanced, so a round-end wait of up to 60s would otherwise
+    // eat into round N+1's time and emit a stale (possibly past) endsAt.
+    // Give this round a fresh full turn duration. Unlimited mode keeps
+    // deadline === null. Shallow copy — GameRoom is the sole state owner,
+    // rules stay pure (assumption 12). Harmless on the game's first turn.
+    if (s.phase === 'playing' && s.timerSeconds !== rules.RULES.UNLIMITED) {
+      s = { ...s, deadline: Date.now() + s.timerSeconds * 1000 };
+      this.state = s;
+    }
     const base = {
       role: undefined, // set per copy below
       round: s.round,
@@ -117,6 +147,13 @@ export class GameRoom {
     }
   }
 
+  #clearAdvanceTimer() {
+    if (this.advanceTimer !== null) {
+      clearTimeout(this.advanceTimer);
+      this.advanceTimer = null;
+    }
+  }
+
   #onTimeout() {
     this.turnTimer = null;
     if (this.aborted || this.state.phase !== 'playing') return;
@@ -126,8 +163,9 @@ export class GameRoom {
   }
 
   // A turn just ended. `before` is the pre-turn state (for the guesser
-  // username); this.state is already the post-advance state.
-  #onTurnEnded(before, revealWord) {
+  // username); this.state is already the post-advance state. `reason` is
+  // 'correct' | 'timeout' | 'giveup' — why the turn ended.
+  #onTurnEnded(before, revealWord, reason) {
     this.#clearTimer();
     const s = this.state;
     const payload = {
@@ -137,14 +175,26 @@ export class GameRoom {
       roles: {
         drawer: this.players[s.drawer].username,
         guesser: this.players[s.guesser].username
-      }
+      },
+      reason,
+      final: s.phase === 'ended'
     };
     if (revealWord && s.lastResult) payload.word = s.lastResult.word;
     this.#emit('turn:end', payload);
-    if (s.phase === 'ended') {
+    if (payload.final) {
       this.#emit('game:end', { turnsPlayed: s.totalTurns });
     } else {
-      this.#startTurn();
+      // Non-final: hold the next turn:start behind a both-players-ready wait
+      // that auto-advances after advanceDelayMs. The timer is unref'd like the
+      // turn timer, and abort() clears it (assumption 11).
+      this.#waiting = true;
+      this.roundReady = [false, false];
+      this.advanceTimer = setTimeout(() => {
+        this.advanceTimer = null;
+        if (this.aborted) return; // a fired timer survives clearTimeout
+        this.#startTurn(); // auto-advance
+      }, this.advanceDelayMs);
+      if (typeof this.advanceTimer.unref === 'function') this.advanceTimer.unref();
     }
   }
 
@@ -159,7 +209,7 @@ export class GameRoom {
     const next = rules.applyGuess(before, text);
     if (next.round === before.round && next.phase === before.phase) return false;
     this.state = next;
-    this.#onTurnEnded(before, false);
+    this.#onTurnEnded(before, false, 'correct');
     return true;
   }
 
@@ -170,7 +220,7 @@ export class GameRoom {
     if (this.aborted || this.state.phase !== 'playing') return false;
     const before = this.state;
     this.state = rules.giveUp(before);
-    this.#onTurnEnded(before, true);
+    this.#onTurnEnded(before, true, 'giveup');
     return true;
   }
 
@@ -181,13 +231,35 @@ export class GameRoom {
     const next = rules.tick(before, now);
     if (next.round === before.round && next.phase === before.phase) return;
     this.state = next;
-    this.#onTurnEnded(before, false);
+    this.#onTurnEnded(before, false, 'timeout');
+  }
+
+  // True while the room holds the next turn behind the round-end wait (the
+  // Step 2 handlers use this to guard in-game relays during the wait).
+  get waitingForNext() {
+    return this.#waiting;
+  }
+
+  // Round-end wait vote (inbound round:next, wired in Step 2): only while
+  // waitingForNext. Sets this player's slot; when BOTH slots are set the
+  // advance timer is cleared and the next turn starts immediately.
+  // Idempotent per wait; returns true when the vote was accepted.
+  markRoundReady(playerIndex) {
+    if (this.aborted || !this.#waiting) return false;
+    if (playerIndex !== 0 && playerIndex !== 1) return false;
+    this.roundReady[playerIndex] = true;
+    if (this.roundReady[0] && this.roundReady[1]) {
+      this.#clearAdvanceTimer();
+      this.#startTurn();
+    }
+    return true;
   }
 
   // Player disconnect: stop every timer and silence the room. No events are
-  // emitted from here; later guess/tick/giveUp calls are no-ops.
+  // emitted from here; later guess/tick/giveUp/markRoundReady calls are no-ops.
   abort() {
     this.aborted = true;
     this.#clearTimer();
+    this.#clearAdvanceTimer();
   }
 }

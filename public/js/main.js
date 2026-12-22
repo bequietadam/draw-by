@@ -14,6 +14,7 @@
 //   game:guess    → game.js   (feed line, ✅ on correct)
 //   turn:end      → game.js   (feed + giveup word reveal to both)
 //   game:end      → game.js   (feed + back to lobby)
+//   game:left     → main.js   (opponent hit Home → back to lobby)
 
 import { createNet } from './net.js';
 import { showScreen, setPlayer, pushFeed } from './ui.js';
@@ -23,7 +24,7 @@ import { downloadScreenshot } from './screenshot.js';
 
 const CONTRACT_EVENTS = new Set([
   'paired', 'room:created', 'turn:start', 'game:stroke', 'game:guess',
-  'turn:end', 'game:end', 'timer:error', 'profile:error',
+  'turn:end', 'game:end', 'timer:error', 'profile:error', 'game:left',
 ]);
 
 function boot() {
@@ -66,6 +67,17 @@ function boot() {
       players: lastPair ? [lastPair.you, lastPair.opponent].filter(Boolean) : [],
     });
   });
+
+  // Home button: leave the current game and return to the lobby. The leaver
+  // STAYS CONNECTED (same socket) and can re-match immediately — assumption 7;
+  // the server aborts the room and emits game:left to the opponent.
+  document.getElementById('home-btn')?.addEventListener('click', () => {
+    net.emit('game:leave');
+    showScreen('screen-lobby');
+  });
+
+  // Opponent hit Home → return to the lobby too (leaver-side is above).
+  net.on('game:left', () => showScreen('screen-lobby'));
 
   // Coverage guard: anything outside the contract is surfaced, never swallowed.
   net.socket.onAny?.((event) => {

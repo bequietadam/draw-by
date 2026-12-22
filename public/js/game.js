@@ -1,12 +1,14 @@
-// game.js — game screen logic (PLAN steps 15a + 15b): drawing, guesses, role UI,
-// give-up button (drawer + unlimited only), in-game next-game timer control,
-// and the giveup word reveal on turn:end.
+// game.js — game screen logic (PLAN steps 15a + 15b + round-flow step 4): drawing,
+// guesses, role UI, give-up button (drawer + unlimited only), in-game next-game
+// timer control, giveup word reveal on turn:end, won/lost round banner, canvas
+// wipe on the next turn:start, and the round:next vote button.
 //
 // Contract payloads (Cross-step notes):
 //   turn:start  {role, round, turns, wordLength, endsAt}   endsAt: null = unlimited
 //   game:stroke {x, y, last, color, size, from}
 //   game:guess  {username, text, correct}
-//   turn:end    {guesserCorrect, guesserUsername, nextRound, roles, word?}
+//   turn:end    {guesserCorrect, guesserUsername, nextRound, roles, word?, reason, final}
+//               reason: 'correct'|'timeout'|'giveup'; final: true on the last turn
 //   game:end    {turnsPlayed}
 
 import { pushFeed, setRound, setRole, setTimer } from './ui.js';
@@ -25,6 +27,9 @@ export function initGame(net, { onGameEnd } = {}) {
   const giveupBtn = $('giveup-btn');
   const nextTimerSelect = $('next-timer-select');
   const nextTimerControl = $('next-timer-control');
+  const roundBanner = $('round-banner');
+  const roundBannerText = $('round-banner-text');
+  const nextRoundBtn = $('next-round-btn');
 
   const ctx = canvas ? canvas.getContext('2d') : null;
   if (ctx) {
@@ -160,8 +165,23 @@ export function initGame(net, { onGameEnd } = {}) {
     );
   });
 
+  // --- round banner + next-round vote (round-flow step 4) -------------------
+  function hideRoundBanner() {
+    if (roundBanner) roundBanner.hidden = true;
+  }
+
+  nextRoundBtn?.addEventListener('click', () => {
+    net.emit('round:next'); // no payload per contract
+    nextRoundBtn.disabled = true;
+    nextRoundBtn.textContent = 'Waiting…';
+  });
+
   // --- server events -------------------------------------------------------
   net.on('turn:start', (payload = {}) => {
+    hideRoundBanner();
+    // assumption 4: the banner period is the screenshot window — wipe the old
+    // drawing when the new round actually starts (symmetric on both clients).
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     role = payload.role ?? null;
     currentWord = role === 'drawer' ? (payload.word ?? null) : null;
     setRound(payload.round ?? 1);
@@ -204,6 +224,27 @@ export function initGame(net, { onGameEnd } = {}) {
     }
     // giveup reveal (step 15b): word is broadcast to BOTH players
     if (payload.word) pushFeed(`The word was: ${payload.word}`);
+    // round-flow (step 4): won/lost banner on non-final turns; on the final
+    // turn game:end follows and hides the banner (safety net in that handler).
+    if (payload.final) {
+      hideRoundBanner();
+    } else {
+      if (roundBanner) roundBanner.hidden = false;
+      let text;
+      if (payload.guesserCorrect) {
+        text = `Round won — ${payload.guesserUsername ?? 'someone'} guessed it!`;
+      } else if (payload.reason === 'timeout') {
+        text = 'Round lost — time ran out!';
+      } else {
+        // giveup — word also stays in the feed above
+        text = `Round lost — the word was: ${payload.word}`;
+      }
+      if (roundBannerText) roundBannerText.textContent = text;
+      if (nextRoundBtn) {
+        nextRoundBtn.disabled = false;
+        nextRoundBtn.textContent = 'Next round';
+      }
+    }
   });
 
   net.on('game:end', (payload = {}) => {
@@ -212,6 +253,7 @@ export function initGame(net, { onGameEnd } = {}) {
     turnEndsAt = null;
     currentWord = null;
     if (giveupBtn) giveupBtn.hidden = true;
+    hideRoundBanner(); // safety: the final turn never shows the banner
     pushFeed(`Game over — ${payload.turnsPlayed ?? '?'} turns played.`);
     if (onGameEnd) onGameEnd();
   });

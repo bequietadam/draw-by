@@ -1,7 +1,10 @@
-// smoke.mjs — two-client end-to-end smoke test (PLAN step 18)
-// Spawns the server, plays one full timed game (6 correct guesses), then an
-// unlimited game with a give-up word reveal, then checks the timer:set rate
-// limit. Exits non-zero on any failure. Run: npm run smoke
+// smoke.mjs — two-client end-to-end smoke test (PLAN step 18 + round-flow step 8)
+// Spawns the server with ROUND_ADVANCE_MS=3000 (round auto-advance in ~3s),
+// plays one full timed game (6 correct guesses — turn 1 advances via BOTH
+// round:next clicks, turns 2–5 via auto-advance, turn 6 is the final turn),
+// then an unlimited game with a give-up word reveal + round:next advance +
+// game:leave → game:left, then checks the timer:set rate limit. Exits
+// non-zero on any failure. Run: npm run smoke
 //
 // Order matters: the rate-limit ban blocks timer:set changes, so the
 // unlimited game (which needs timer:set null on BOTH clients) runs BEFORE
@@ -96,7 +99,12 @@ async function nextTurn(recA, recB) {
 
 async function main() {
   // --- spawn server -------------------------------------------------------
-  server = spawn('node', ['server/index.js'], { cwd: ROOT, stdio: 'inherit' });
+  // ROUND_ADVANCE_MS=3000 → the round-end wait auto-advances in ~3s (default 60000).
+  server = spawn('node', ['server/index.js'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+    env: { ...process.env, ROUND_ADVANCE_MS: '3000' },
+  });
   let serverDied = false;
   server.on('exit', () => {
     serverDied = true;
@@ -127,10 +135,27 @@ async function main() {
 
     for (let turn = 1; turn <= TURNS; turn += 1) {
       const t = await nextTurn(recA, recB);
+      // nextTurn consumed BOTH turn:start copies, so the previous turn's
+      // turn:end broadcasts (emitted to both sockets before turn:start) are
+      // already recorded — drop them so the guesser's next('turn:end') below
+      // reads THIS turn's broadcast (step 8b: the guesser alternates).
+      recA.clear();
+      recB.clear();
       ok(!!t.word, `game 1 turn ${turn}: drawer received the word`);
       t.guesserRec === recB ? b.emit('game:guess', { text: t.word }) : a.emit('game:guess', { text: t.word });
       const end = await t.guesserRec.next('turn:end');
       ok(end?.guesserCorrect === true, `game 1 turn ${turn}: guess accepted (turn:end correct)`);
+      if (turn === 1) {
+        ok(end?.reason === 'correct', "game 1 turn 1: turn:end reason === 'correct'");
+        ok(end?.final === false, 'game 1 turn 1: turn:end final === false');
+        // Both-click advance: vote immediately (beats the 3s auto-advance).
+        // The next iteration's nextTurn() asserts the following turn:start.
+        a.emit('round:next');
+        b.emit('round:next');
+      } else if (turn === TURNS) {
+        ok(end?.final === true, `game 1 turn ${turn}: turn:end final === true`);
+        // Turns 2–5 advanced via auto-advance (~3s each); turn 6 ends the game.
+      }
     }
     const gameEnd = await recA.next('game:end');
     ok(gameEnd?.turnsPlayed === TURNS, `game:end after ${TURNS} turns (got ${gameEnd?.turnsPlayed})`);
@@ -153,6 +178,19 @@ async function main() {
     ok(endA?.guesserCorrect === false && endB?.guesserCorrect === false,
       'give-up: turn:end guesserCorrect false on both');
     ok(endA?.word === t2.word && endB?.word === t2.word, 'give-up: word revealed to BOTH players');
+    ok(endA?.reason === 'giveup' && endB?.reason === 'giveup',
+      "give-up: turn:end reason === 'giveup' on both");
+
+    // Unlimited-mode round advance: both vote round:next → second turn:start.
+    a.emit('round:next');
+    b.emit('round:next');
+    const t2b = await nextTurn(recA, recB);
+    ok(!!t2b.word, 'game 2: second turn:start after both round:next votes');
+
+    // game:leave (client A) → game:left to the remaining player (client B).
+    a.emit('game:leave');
+    await recB.next('game:left');
+    ok(true, 'game:leave: client B received game:left');
 
     // --- rate limit: 11 timer:set in one second → ban -----------------------
     for (let i = 0; i < 11; i += 1) {

@@ -22,9 +22,10 @@
 //
 // Step 7b (this file): full event wiring — profile / pairing / rooms / games.
 //   Inbound:  profile:set, match:quick, room:create, room:join, game:draw,
-//             game:guess, game:giveup (plus 7a's timer:set).
+//             game:guess, game:giveup, round:next, game:leave
+//             (plus 7a's timer:set).
 //   Outbound: paired, room:created, turn:start, game:stroke, game:guess,
-//             turn:end, game:end (plus 7a's timer:error).
+//             turn:end, game:end, game:left (plus 7a's timer:error).
 //
 // Documented decisions (step 7b):
 //   - profile:set rejection policy: invalid username or unknown countryCode ->
@@ -54,6 +55,19 @@
 //   - Cleanup: `game:end` and disconnect run the same path — pairing.leave for
 //     both players + games-map removal; disconnect additionally aborts the
 //     running room (GameRoom.abort clears its timers and silences it).
+//
+// Round-flow (PLAN-round-flow step 2):
+//   - round:next: idempotent one-vote-per-player-per-wait — accepted only
+//     while GameRoom.waitingForNext and the sender is one of the two players;
+//     markRoundReady() dedupes an already-set slot itself.
+//   - game:leave (Home button): the leaver STAYS CONNECTED. Both games-map
+//     entries are deleted FIRST (so a concurrent/duplicate leave is a no-op),
+//     then room.abort(), pairing.leave for both, and `game:left` goes to the
+//     REMAINING player's socket only — the leaver gets no emit.
+//   - During the wait, game:draw / game:guess / game:giveup are IGNORED
+//     (assumption 9 — rules state has already advanced to the next round).
+//   - GameRoom gets advanceDelayMs from ROUND_ADVANCE_MS env (default 60000;
+//     non-finite/negative falls back) so smoke.mjs can exercise the wait.
 
 import { RULES, applyGuess } from './rules.js'
 import { COUNTRIES } from '../shared/countries.js'
@@ -202,12 +216,21 @@ export function register(io, { now } = {}) {
     const entry = { room: null, players: [idA, idB] }
     games.set(idA, entry)
     games.set(idB, entry)
+    // Round-end wait auto-advance delay (ms): env-overridable so smoke.mjs can
+    // exercise it in seconds (PLAN round-flow assumption 1). Non-finite or
+    // negative falls back to the 60s default.
+    const rawAdvanceMs = Number(process.env.ROUND_ADVANCE_MS)
+    const advanceDelayMs =
+      Number.isFinite(rawAdvanceMs) && rawAdvanceMs >= 0
+        ? rawAdvanceMs
+        : 60_000
     entry.room = new GameRoom({
       players: [
         { id: idA, username: profiles.get(idA).username },
         { id: idB, username: profiles.get(idB).username },
       ],
       timerSeconds: gameTimerSeconds(idA, idB),
+      advanceDelayMs,
       onEvent: (name, payload, playerIndex) => {
         if (playerIndex === 0 || playerIndex === 1) {
           // Targeted copy (turn:start word secrecy is GameRoom's job).
@@ -291,6 +314,7 @@ export function register(io, { now } = {}) {
       const entry = games.get(socket.id)
       if (!entry?.room || entry.room.aborted) return
       const room = entry.room
+      if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
       if (entry.players[room.state.drawer] !== socket.id) return // drawer only
       const { x, y, last, color, size } = payload ?? {}
@@ -311,6 +335,7 @@ export function register(io, { now } = {}) {
       const entry = games.get(socket.id)
       if (!entry?.room || entry.room.aborted) return
       const room = entry.room
+      if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
       if (entry.players[room.state.guesser] !== socket.id) return // guesser only
       // Normalize server-side (trim -> lowercase -> strip non-letters), then
@@ -334,10 +359,39 @@ export function register(io, { now } = {}) {
       const entry = games.get(socket.id)
       if (!entry?.room || entry.room.aborted) return
       const room = entry.room
+      if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
       if (entry.players[room.state.drawer] !== socket.id) return // drawer only
       if (room.timerSeconds !== null) return // unlimited games only
       room.giveUp() // reveals the word via turn:end (GameRoom handles it)
+    })
+
+    // ---- Round-flow (PLAN-round-flow step 2) ----
+    // One idempotent vote per player per round-end wait; GameRoom starts the
+    // next turn once both slots are set (or the auto-advance timer fires).
+    socket.on('round:next', () => {
+      const entry = games.get(socket.id)
+      if (!entry?.room) return
+      const room = entry.room
+      if (!room.waitingForNext) return
+      const index = entry.players.indexOf(socket.id)
+      if (index === -1) return
+      room.markRoundReady(index) // idempotent — dedupes an already-set slot
+    })
+
+    // Home button: the leaver STAYS CONNECTED (assumption 7). Both games-map
+    // entries are deleted FIRST so a concurrent/duplicate leave is a no-op;
+    // then the room is aborted and pairing is cleaned for both sides. Only
+    // the REMAINING player is told (`game:left`); the leaver gets no emit.
+    socket.on('game:leave', () => {
+      const entry = games.get(socket.id)
+      if (!entry) return // no-op (e.g. after a natural game end)
+      for (const pid of entry.players) games.delete(pid)
+      entry.room.abort()
+      leavePairing(entry)
+      for (const pid of entry.players) {
+        if (pid !== socket.id) sockets.get(pid)?.emit('game:left')
+      }
     })
 
     socket.on('disconnect', () => {
