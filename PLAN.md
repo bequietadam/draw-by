@@ -135,8 +135,8 @@
 - **Acceptance:** `node server/index.js &` then `curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/socket.io/socket.io.js` prints `200`; `kill %1`. (Static 404 for `/` is acceptable at this stage.)
 - **Verify:** the curl command above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** server/index.js — express ^5.3.0, http+socket.io on port 3000, `public/` at `/`, `shared/` at `/shared`, register(io), graceful SIGINT/SIGTERM. Curl checks: /socket.io/socket.io.js 200, /shared/countries.js 200. Executed directly by parent after two zero-output subagent deaths.
 
 ## Step 9 — public/index.html (page structure)
 - **Goal:** Create the single HTML page: lobby screen (username input, country dropdown, quick-match button, room create/join UI, timer selector `<select id="timer-select">` with options 30/60/90/210/Unlimited and 60 selected by default) and game screen (canvas, color/size controls, guess input, feed, timer, round counter, screenshot button, plus a hidden `give-up / reveal word` button `<button id="giveup-btn">` shown only to the drawer in unlimited mode, and a compact next-game timer-change control), loading `/socket.io/socket.io.js`, `css/tokens.css`, `css/app.css`, and `js/main.js` as a module.

@@ -19,9 +19,18 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
 - Step 5: server/pairing.js — FIFO quickMatch + rooms, PAIRING OK (2787bbd, 55892f6).
   Incident: runtime sent a bogus "failed" notice AFTER the child's DONE report; git +
   independent check verified the work — false alarm, step complete.
+- Step 6: server/game.js GameRoom — GAME OK (d78d11b). Bogus "failed" notice again;
+  verified independently (functional smoke: chained turns, abort clean).
+- Step 7a: server/handlers.js timer prefs + rate limiter — HANDLERS 7A OK (1529f67).
+- Step 7b: server/handlers.js full event wiring — HANDLERS 7B OK, 29 assertions (f23d8a3,
+  ec64988). Note: conflicting timer prefs → "shorter wins (null = ∞)" (child's documented
+  tiebreak; one-line change if user prefers otherwise).
+- Step 8: server/index.js bootstrap — express ^5.3.0, port 3000, curl 200/200, clean
+  shutdown. INCIDENT: two consecutive subagent deaths with ZERO output (no files/commits);
+  parent executed this step directly (smallest step: 1 file + 1 install + curl).
 
 ## NEXT
-- Step 6: server/game.js (GameRoom: rules + real timers + events).
+- Step 9: public/index.html (page structure).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -54,7 +63,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 6 — server/game.js (GameRoom; see PLAN.md Step 6). Reads: server/rules.js.
+- Step 9 — public/index.html (page structure; see PLAN.md Step 9).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of
