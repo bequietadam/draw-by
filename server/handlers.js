@@ -20,13 +20,51 @@
 // not stored, not answered (the locked `timer:error` contract is reserved for
 // rate-limit bans) and it does NOT count toward the rate-limit window.
 //
-// Step 7b will extend register(io) with profile/match/room/game handlers
-// inside the same connection callback; the rate limiter and preference store
-// are small exported factories so tests (and 7b) can drive them directly.
+// Step 7b (this file): full event wiring — profile / pairing / rooms / games.
+//   Inbound:  profile:set, match:quick, room:create, room:join, game:draw,
+//             game:guess, game:giveup (plus 7a's timer:set).
+//   Outbound: paired, room:created, turn:start, game:stroke, game:guess,
+//             turn:end, game:end (plus 7a's timer:error).
+//
+// Documented decisions (step 7b):
+//   - profile:set rejection policy: invalid username or unknown countryCode ->
+//     `profile:error {reason: 'invalid-username'|'invalid-country'}` (an error
+//     emit of our choice — `timer:error` stays reserved for rate-limit bans).
+//     Pairing events (match:quick / room:create / room:join) WITHOUT a stored
+//     profile are IGNORED: the locked `paired` payload needs username+flag, so
+//     a valid profile is required before matchmaking.
+//   - Effective timer per player: preference never set ->
+//     RULES.DEFAULT_TIMER_SECONDS (60); explicitly set null -> unlimited.
+//     A game uses ONE shared timer (locked assumption); when the two players'
+//     effective values differ, the SHORTER wins (null = Infinity), so the
+//     shared turn timer never outlasts either player's preference.
+//   - game:draw relay: `game:stroke {x, y, last, color, size, from}` is
+//     broadcast to BOTH players; `from` is the sender's socket.id (clients
+//     ignore their own strokes by id). Only the current drawer may draw;
+//     malformed payloads are ignored.
+//   - game:guess: text is normalized server-side (trim -> lowercase -> strip
+//     non-letters) and validated via rules.applyGuess BEFORE the
+//     `game:guess {username, text, correct}` broadcast; a correct guess then
+//     drives GameRoom.guess() (turn:end / next turn / game:end). Only the
+//     current guesser may guess; anything else is ignored.
+//   - game:giveup: accepted ONLY from the current drawer of an UNLIMITED game
+//     (timerSeconds === null); any other sender or game is ignored (no emit).
+//     Routed to GameRoom.giveUp() — the giveup word reveal lives there and is
+//     never bypassed (the word is otherwise never broadcast).
+//   - Cleanup: `game:end` and disconnect run the same path — pairing.leave for
+//     both players + games-map removal; disconnect additionally aborts the
+//     running room (GameRoom.abort clears its timers and silences it).
 
-import { RULES } from './rules.js'
+import { RULES, applyGuess } from './rules.js'
+import { COUNTRIES } from '../shared/countries.js'
+import { GameRoom } from './game.js'
+import * as pairing from './pairing.js'
 
 const { WINDOW_MS, MAX_CHANGES, BAN_MS, ESCALATED_BAN_MS } = RULES.TIMER_RATE_LIMIT
+
+// countryCode -> country entry ({code, name, flag, flagUrl, ...}), built once
+// from the single source (PLAN Cross-step notes).
+const countryByCode = new Map(COUNTRIES.map((c) => [c.code, c]))
 
 /** Valid `timer:set` values: TIMER_OPTIONS (30|60|90|210) or null (unlimited). */
 export function isValidTimerSeconds(seconds) {
@@ -100,6 +138,14 @@ export function register(io, { now } = {}) {
   const prefs = createTimerPreferenceStore()
   const limiters = new Map() // socket.id -> createRateLimiter()
 
+  // Step 7b state: live sockets, stored profiles, and running games.
+  // `games` maps BOTH players' socket ids to the SAME entry
+  // ({room, players: [socketId, socketId]}) so either side can look up their
+  // game and validate drawer/guesser identity.
+  const sockets = new Map() // socket.id -> socket
+  const profiles = new Map() // socket.id -> {username, countryCode, flag, flagUrl}
+  const games = new Map() // socket.id -> {room, players}
+
   const limiterFor = (socketId) => {
     let limiter = limiters.get(socketId)
     if (!limiter) {
@@ -109,8 +155,78 @@ export function register(io, { now } = {}) {
     return limiter
   }
 
+  // Effective timer preference for a game start: never set -> DEFAULT (60);
+  // explicitly stored null -> unlimited. (prefs.get() conflates unset with
+  // null, so the raw Map is consulted — see header "effective timer".)
+  const effectiveTimer = (socketId) =>
+    prefs.prefs.has(socketId) ? prefs.get(socketId) : RULES.DEFAULT_TIMER_SECONDS
+
+  // One shared timer per game from BOTH players' stored preferences; on
+  // conflict the shorter wins (null = Infinity). Both-null -> unlimited.
+  const gameTimerSeconds = (idA, idB) => {
+    const rank = (t) => (t === null ? Infinity : t)
+    const min = Math.min(rank(effectiveTimer(idA)), rank(effectiveTimer(idB)))
+    return min === Infinity ? RULES.UNLIMITED : min
+  }
+
+  // `paired {you:{id,username,flag}, opponent:{username,flag}}`, targeted.
+  const sendPaired = (selfId, otherId) => {
+    const s = sockets.get(selfId)
+    const me = profiles.get(selfId)
+    const op = profiles.get(otherId)
+    if (!s || !me || !op) return
+    s.emit('paired', {
+      you: { id: selfId, username: me.username, flag: me.flag },
+      opponent: { username: op.username, flag: op.flag },
+    })
+  }
+
+  const broadcast = (entry, name, payload) => {
+    for (const pid of entry.players) sockets.get(pid)?.emit(name, payload)
+  }
+
+  // Pairing cleanup shared by natural game end and disconnect.
+  const leavePairing = (entry) => {
+    for (const pid of entry.players) pairing.leave(pid)
+  }
+
+  // Create a game for a freshly paired pair. `paired` goes out FIRST (so the
+  // clients know their seats before GameRoom's constructor fires turn:start).
+  const startGame = (idA, idB) => {
+    if (!sockets.get(idA) || !sockets.get(idB)) return
+    if (!profiles.has(idA) || !profiles.has(idB)) return
+    sendPaired(idA, idB)
+    sendPaired(idB, idA)
+    const entry = { room: null, players: [idA, idB] }
+    games.set(idA, entry)
+    games.set(idB, entry)
+    entry.room = new GameRoom({
+      players: [
+        { id: idA, username: profiles.get(idA).username },
+        { id: idB, username: profiles.get(idB).username },
+      ],
+      timerSeconds: gameTimerSeconds(idA, idB),
+      onEvent: (name, payload, playerIndex) => {
+        if (playerIndex === 0 || playerIndex === 1) {
+          // Targeted copy (turn:start word secrecy is GameRoom's job).
+          sockets.get(entry.players[playerIndex])?.emit(name, payload)
+        } else {
+          broadcast(entry, name, payload)
+        }
+        if (name === 'game:end') {
+          // Natural end: both players leave pairing (room codes die) and the
+          // games map is cleaned for both sides.
+          for (const pid of entry.players) games.delete(pid)
+          leavePairing(entry)
+        }
+      },
+    })
+  }
+
   io.on('connection', (socket) => {
-    // ---- Step 7a: timer preference layer (step 7b adds more handlers here) ----
+    sockets.set(socket.id, socket)
+
+    // ---- Step 7a: timer preference layer ----
     socket.on('timer:set', (payload = {}) => {
       const seconds = payload?.seconds
       // Invalid seconds: silently ignored (policy documented in the header).
@@ -124,9 +240,118 @@ export function register(io, { now } = {}) {
       prefs.set(socket.id, seconds)
     })
 
+    // ---- Step 7b: profile ----
+    socket.on('profile:set', (payload = {}) => {
+      const username =
+        typeof payload?.username === 'string' ? payload.username.trim() : ''
+      if (username.length < 1 || username.length > 30) {
+        socket.emit('profile:error', { reason: 'invalid-username' })
+        return
+      }
+      const country =
+        typeof payload?.countryCode === 'string'
+          ? countryByCode.get(payload.countryCode)
+          : undefined
+      if (!country) {
+        socket.emit('profile:error', { reason: 'invalid-country' })
+        return
+      }
+      profiles.set(socket.id, {
+        username,
+        countryCode: country.code,
+        flag: country.flag ?? null,
+        flagUrl: country.flagUrl ?? null,
+      })
+    })
+
+    // ---- Step 7b: pairing (requires a stored profile — see header) ----
+    socket.on('match:quick', () => {
+      if (!profiles.has(socket.id)) return
+      const pair = pairing.quickMatch(socket.id)
+      if (pair) startGame(pair[0], pair[1])
+    })
+
+    socket.on('room:create', () => {
+      if (!profiles.has(socket.id)) return
+      const code = pairing.createRoom(socket.id)
+      if (!code) return // already in a room
+      socket.emit('room:created', { code })
+    })
+
+    socket.on('room:join', (payload = {}) => {
+      if (!profiles.has(socket.id)) return
+      const res = pairing.joinRoom(socket.id, payload?.code)
+      if (res) startGame(res.host, res.guest)
+    })
+
+    // ---- Step 7b: in-game relay ----
+    socket.on('game:draw', (payload = {}) => {
+      const entry = games.get(socket.id)
+      if (!entry?.room || entry.room.aborted) return
+      const room = entry.room
+      if (room.state.phase !== 'playing') return
+      if (entry.players[room.state.drawer] !== socket.id) return // drawer only
+      const { x, y, last, color, size } = payload ?? {}
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return
+      if (last != null && (!Number.isFinite(last.x) || !Number.isFinite(last.y))) return
+      if (typeof color !== 'string' || !Number.isFinite(size)) return
+      broadcast(entry, 'game:stroke', {
+        x,
+        y,
+        last: last ?? null,
+        color,
+        size,
+        from: socket.id,
+      })
+    })
+
+    socket.on('game:guess', (payload = {}) => {
+      const entry = games.get(socket.id)
+      if (!entry?.room || entry.room.aborted) return
+      const room = entry.room
+      if (room.state.phase !== 'playing') return
+      if (entry.players[room.state.guesser] !== socket.id) return // guesser only
+      // Normalize server-side (trim -> lowercase -> strip non-letters), then
+      // validate via rules BEFORE broadcasting.
+      const text =
+        typeof payload?.text === 'string'
+          ? payload.text.trim().toLowerCase().replace(/[^a-z]/g, '')
+          : ''
+      if (!text) return
+      const before = room.state
+      const after = applyGuess(before, text)
+      // Same correctness criterion GameRoom.guess uses: a correct guess
+      // advances the round (or ends the game); a wrong guess is a no-op.
+      const correct = after.round !== before.round || after.phase !== before.phase
+      const username = profiles.get(socket.id)?.username ?? ''
+      broadcast(entry, 'game:guess', { username, text, correct })
+      if (correct) room.guess(text) // drives turn:end / next turn / game:end
+    })
+
+    socket.on('game:giveup', () => {
+      const entry = games.get(socket.id)
+      if (!entry?.room || entry.room.aborted) return
+      const room = entry.room
+      if (room.state.phase !== 'playing') return
+      if (entry.players[room.state.drawer] !== socket.id) return // drawer only
+      if (room.timerSeconds !== null) return // unlimited games only
+      room.giveUp() // reveals the word via turn:end (GameRoom handles it)
+    })
+
     socket.on('disconnect', () => {
+      // Step 7a cleanup.
       prefs.remove(socket.id)
       limiters.delete(socket.id)
+      // Step 7b cleanup: profile + socket registry, pairing leave, game abort.
+      profiles.delete(socket.id)
+      sockets.delete(socket.id)
+      pairing.leave(socket.id)
+      const entry = games.get(socket.id)
+      games.delete(socket.id)
+      if (entry) {
+        entry.room.abort()
+        for (const pid of entry.players) games.delete(pid)
+      }
     })
   })
 
