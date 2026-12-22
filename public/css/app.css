@@ -238,8 +238,14 @@ button:disabled {
 .player-score {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 400; /* same weight as the name — only the winner is bold */
   opacity: 0.85;
+}
+
+/* winner (class toggled in game.js on turn:end): bold name AND score */
+.player-chip.winner .player-name,
+.player-chip.winner .player-score {
+  font-weight: 700;
 }
 
 /* --- round banner (fixed overlay card) --------------------------------- */
@@ -464,4 +470,19 @@ button:disabled {
   border: var(--border-w) solid var(--border-color);
   border-radius: var(--radius-wobble-a);
   box-shadow: var(--shadow-hard);
+}
+
+/* --- compact controls below 640px (polish step 2, user items 2+3) -------
+   "below 640px" → max-width: 639px (strict, follows the file's max-width
+   convention). #screenshot-btn / #country-trigger keep their square icon
+   sizing (id-level padding wins anyway; already compact). The pickers are
+   fixed-size selects/range, not text inputs — left untouched. */
+@media (max-width: 639px) {
+  button { padding: 4px 14px; }
+  #round,
+  #timer,
+  #role-badge { padding: 4px 14px; }
+  #guess-input { padding: 8px 12px; }
+  /* flex default is stretch — the send button grew to fit the row */
+  #guess-form { align-items: center; }
 }

@@ -170,6 +170,17 @@ export function initGame(net, { onGameEnd } = {}) {
     return `${name(a)} ${pts(a)} – ${name(b)} ${pts(b)}`;
   }
 
+  // polish step 2 (user item 1): mark the winner's chip with a .winner class
+  // (CSS bolds name + score inside it). Passing null (or a non-matching name)
+  // clears the class from ALL chips — so every turn:end resets the previous
+  // marking. Chips are reused across rounds by ui.setPlayer (never rebuilt),
+  // so this per-turn reset is what keeps the marking round-scoped.
+  function setChipWinner(username) {
+    for (const chip of document.querySelectorAll('.player-chip')) {
+      chip.classList.toggle('winner', Boolean(username) && chip.dataset.username === username);
+    }
+  }
+
   nextRoundBtn?.addEventListener('click', () => {
     net.emit('round:next'); // no payload per contract
     nextRoundBtn.disabled = true;
@@ -179,6 +190,9 @@ export function initGame(net, { onGameEnd } = {}) {
   // --- server events -------------------------------------------------------
   net.on('turn:start', (payload = {}) => {
     hideRoundBanner();
+    // polish step 2 (user item 1): clear the previous round's winner marking
+    // when a new round starts (ui.setPlayer reuses chips, never rebuilds them)
+    setChipWinner(null);
     // assumption 4: the banner period is the screenshot window — wipe the old
     // drawing when the new round actually starts (symmetric on both clients).
     if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -240,6 +254,11 @@ export function initGame(net, { onGameEnd } = {}) {
     // the final score instead and stays visible until the user clicks Home.
     if (payload.final) {
       const [a, b] = Array.isArray(payload.score) ? payload.score : [];
+      // winner marking (user item 1): higher score wins; tie → no marking
+      const winner = a && b && a.points !== b.points
+        ? (a.points > b.points ? a.username : b.username)
+        : null;
+      setChipWinner(winner);
       let text;
       if (a && b && a.points === b.points) {
         text = `Game over — it's a tie: ${a.points} – ${b.points}!`;
@@ -250,6 +269,9 @@ export function initGame(net, { onGameEnd } = {}) {
       if (roundBannerText) roundBannerText.textContent = text;
       if (nextRoundBtn) nextRoundBtn.hidden = true;
     } else {
+      // winner marking (user item 1): the guesser wins the round when correct;
+      // otherwise clear (timeout/giveup → nobody wins the round)
+      setChipWinner(payload.guesserCorrect ? payload.guesserUsername : null);
       if (roundBanner) roundBanner.hidden = false;
       let text;
       if (payload.guesserCorrect) {
