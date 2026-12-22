@@ -64,8 +64,14 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   tracking + `word` getter — step 17's Reads include game.js; recorded here for
   honesty). Greps + syntax pass. Executed directly by parent.
 
+- Step 18: scripts/smoke.mjs — two-client smoke test (timed 6-turn game + unlimited
+  giveup-reveal game + 11×timer:set rate limit, both cheap extras included). WIP from an
+  interrupted attempt was finished; one real WIP bug found & fixed (event recorder never
+  cleared between games → stale turn:end leaked into game 2 assertions). `npm run smoke`
+  SMOKE PASS exit 0 — verified by child AND re-run by parent. Commit 9ca130a.
+
 ## NEXT
-- Step 18: scripts/smoke.mjs (two-client smoke test; needs socket.io-client dep).
+- Step 19: README.md (run + play docs) — LAST plan step; then final review + FINAL GATE.
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -98,7 +104,8 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 18 — scripts/smoke.mjs (two-client smoke test; see PLAN.md Step 18; Reads: server/handlers.js).
+- Step 19 — README.md (run + play docs; see PLAN.md Step 19; Reads: package.json; Writes:
+  README.md; acceptance: greps for "npm start", "localhost:3000", "words.js").
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

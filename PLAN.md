@@ -254,8 +254,8 @@
 - **Acceptance:** `npm run smoke` exits 0 and prints `SMOKE PASS`; if the cheap extras were added, the script also covers timer:set rejection (`timer:error`) and the giveup flow.
 - **Verify:** `npm run smoke`
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `scripts/smoke.mjs` spawns the server, plays a full 6-turn timed game (guesses from the drawer's `turn:start.word`, asserts `turn:end.guesserCorrect` + `game:end.turnsPlayed:6`), then an unlimited game (both `timer:set null` → `endsAt:null`, drawer `game:giveup` → `turn:end` with `guesserCorrect:false` + word to both), then the 11×`timer:set` rate limit → `timer:error{remainingSeconds:60}`. Recorder clears events between games (stale `turn:end` copies otherwise leak into game 2). `npm run smoke` → `SMOKE PASS`, exit 0, server SIGTERM'd, port 3000 free.
 
 ## Step 19 — README.md (run + play docs)
 - **Goal:** Document: prerequisites, `npm install`, `npm start`, open `http://localhost:3000`, how to play (quick match vs room code), rule summary (6 turns, 60s, roles swap), project layout, and how to edit `server/words.js`.
