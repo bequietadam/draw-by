@@ -1,6 +1,7 @@
-# HANDOFF — drawsome (phase: mvp)
+# HANDOFF — drawsome (phase: mvp) — EXECUTION COMPLETE
 
 One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io, on feat/mvp.
+Status: all 21 plan steps done; final review passed (2026-12-22); FINAL GATE closed — loop stopped.
 
 ## DONE
 - Setup: git init (.gitignore, NEW-SESSION-PROMPT.md).
@@ -74,8 +75,18 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   code), rules summary, layout, editing words.js. All 3 acceptance greps pass (npm start=2,
   localhost:3000=1, words.js=2). Commit bdcf520. PLAN has no TODO steps left.
 
+- Final review (read-only subagent, 2026-12-22): ALL steps' acceptance re-verified green —
+  `npm run smoke` SMOKE PASS exit 0, RULES/PAIRING/GAME OK, all greps + node --check pass,
+  21 commits, tree clean. Review risks (non-blocking): (1) zero visual verification — flag
+  SVGs/CSS/screenshot composite unreviewed; .player-chip/.player-name/.player-flag unstyled
+  (known step-13 gap); (2) smoke covers happy paths only — room:create/join, mid-game
+  disconnect, drawer/guesser enforcement, stroke relay untested live; (3) minor: handlers.js
+  comment claims clients ignore own strokes by `from` but game.js renders all echoes (harmless);
+  client username cap 20 vs server 30.
+
 ## NEXT
-- Final review subagent (read-only, per PLAN acceptance criteria) → FINAL GATE.
+- none — FINAL GATE closed. Possible follow-ups (user-decided, new steps/phases): visual
+  review of flags + UI, extra smoke coverage (room codes, disconnects), release cut.
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
