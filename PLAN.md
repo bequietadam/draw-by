@@ -55,8 +55,8 @@
 - **Acceptance:** `node --input-type=module -e "import('./shared/countries.js').then(m=>{const codes=new Set(m.COUNTRIES.map(c=>c.code));const ps=m.COUNTRIES.find(c=>c.code==='PS');const ca=m.COUNTRIES.find(c=>c.code==='ES-CT');const pr=m.COUNTRIES.find(c=>c.code==='PR');const miss=['TL','BT','MD','ER','TV','KI','PW','NR','MH','FM','MC','SM','LI','AD','XK','EH','ES-CT','ES-PV','ES-GA','GB-SCT','GB-WLS','FR-BRE','IT-SIC','IT-SAR','PR','GL','FO','IM','JE','GG','GI','AX','GU','AS','VI','BM','KY','FK','NC','PF'].filter(c=>!codes.has(c));console.log(m.COUNTRIES.length>=220, ps&&ps.flag==='🇵🇸', ca&&ca.flag===null&&ca.flagUrl==='/flags/catalonia.svg', pr&&pr.flag==='🇵🇷'&&pr.flagUrl===null, m.countryFromTimezone('Europe/Madrid')?.code, miss.length===0)})"` prints `true true true true ES true` (sovereign spot-checks: Timor-Leste, Bhutan, Moldova, Eritrea, Pacific islands, microstates, Kosovo, Western Sahara; + region/territory presence checks).
 - **Verify:** the node command above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `shared/countries.js` ships 222 entries = 198 sovereign/observer states + 8 Group A custom-SVG regions (ISO 3166-2 codes, `flag: null` + `flagUrl: '/flags/<slug>.svg'`) + 16 Group B emoji territories; flag/flagUrl contract per Cross-step notes. Exports `countryFromTimezone(tz)` resolver (tz → entry, tz lists per entry). Acceptance one-liner prints `true true true true ES true`.
 
 ## Step 2b — public/flags/*.svg (custom flag assets for Group A regions)
 - **Goal:** Hand-author 8 simple, recognizable SVG flags under `public/flags/`: `catalonia.svg`, `basque-country.svg`, `galicia.svg`, `scotland.svg`, `wales.svg`, `brittany.svg`, `sicily.svg`, `sardinia.svg`. Plain vector renditions from well-known flag descriptions (stripes, crosses, simple charges) — no external images, no tracing, viewBox `0 0 3 2`.

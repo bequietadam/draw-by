@@ -23,3 +23,5 @@ A "Draw Something"-style in-browser 2-player drawing & guessing game: Node.js + 
 
 ## Step log (notable decisions)
 - Step 1: socket.io pinned at ^4.8.4 (npm latest 4.x); npm default cache had root-owned files, installs need `--cache /tmp/npm-cache-drawsome` (or fix ~/.npm ownership).
+- Step 2: `shared/countries.js` = 222 entries; codes are ISO 3166-1 alpha-2 for sovereign/observer states, Group A regions use ISO 3166-2 subdivision codes (e.g. ES-CT, GB-SCT) with `flagUrl` SVGs; Group B emoji territories keep alpha-2 codes (PR, GL, …). `countryFromTimezone(tz)` resolves tz → entry.
+- Step 2 recovery note: implementation subagent was killed after writing the file but before committing; bookkeeping subagent re-ran acceptance, committed, and closed the step — file itself was untouched.
