@@ -34,8 +34,11 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   No visual verification — acceptance is grep/node/curl/code-review only.
 - One logical unit per step, ≤1 file written, Reads ≤2 files.
 
+- ENVIRONMENT: npm default cache ~/.npm is root-owned → EPERM on all npm commands. Workaround
+  (proven in step 1): `npm install --cache /tmp/npm-cache-drawsome`. User may `sudo chown` ~/.npm.
+
 ## Exact next step
-- Step 1 — scaffold package.json + install socket.io (see PLAN.md).
+- Step 2 — shared/countries.js (country dataset + tz resolver + curated regions A/B).
 
 ## Open BLOCKED
 - none.
