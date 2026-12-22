@@ -105,8 +105,8 @@
 - **Acceptance:** node check with fake `onEvent`: start → `turn:start` fired with wordLength = word length; drawer sends correct guess via rules → `turn:end` with `guesserCorrect:true`; simulated ticks to timeout also fire `turn:end`; game created with `timerSeconds: null` schedules no timeout (tick storm fires nothing) and `turn:start.endsAt === null`; `giveUp()` fires `turn:end` with `guesserCorrect:false` and the word delivered to both players' events; disconnect fires `abort` and clears timers; prints `GAME OK`.
 - **Verify:** the node check command
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** `server/game.js` exports `GameRoom` — transport-agnostic (no socket.io): rules state + one setTimeout per turn, `turn:start` emitted as two targeted copies (drawer carries `word`), `turn:end`/`game:end` broadcast, `giveUp()` reveals the word to both, `abort()` clears timers + silences. onEvent(name, payload, playerIndex?) — playerIndex omitted = broadcast. Acceptance (commit body) prints `GAME OK`.
 
 ## Step 7a — server/handlers.js part 1 (timer preference store + punitive rate limiter)
 - **Goal:** Create `server/handlers.js` exporting `register(io)` with the timer preference layer only: per-connection in-memory Map (socket.id → seconds|null, applied when that player's next game starts; settable before matchmaking), and the `timer:set {seconds}` handler with the punitive server-enforced rate limiter — 10 changes within a 30-second window → 1-minute ban on further changes; the next violation → 30-minute ban; further violations keep the 30-minute ban (values from `RULES.TIMER_RATE_LIMIT`). Banned connections receive `timer:error {remainingSeconds}`; valid changes are stored only (never applied to a running game).
