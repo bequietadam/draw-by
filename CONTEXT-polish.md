@@ -94,3 +94,12 @@ server on :3000, no build step.
   #home-btn as one flex item (flex:1 1 auto) riding the pre-existing .game-hud flex-wrap:wrap;
   Home right via margin-left:auto, chips left. Commit c44ca61; SMOKE PASS; no JS touched;
   index.html (like app.css) ends WITHOUT a trailing newline — preserved.
+- (post-gate UI batch, COMPLETE 2026-12-22) Step 2 (commit 69b151c): .player-score 700→400 so the
+  score matches the name's regular weight; `winner` class on chips (bold name AND score) toggled by
+  setChipWinner() from the EXISTING win/lose logic only — non-final: guesserUsername when
+  guesserCorrect; final: higher score pair, tie → none. Cleared at turn:start because ui.setPlayer
+  REUSES chips across rounds (data-slot); final-turn winner stays marked until Home (intended).
+  @media (max-width: 639px): button + #round/#timer/#role-badge padding 4px 14px, #guess-input
+  8px 12px, #guess-form align-items:center; square icon buttons and color/size pickers
+  intentionally excluded. SMOKE PASS. Batch FINAL GATE closed — visuals await the user's own
+  review (no vision in the loop). app.css now ends WITH a trailing newline (step 2 added it).

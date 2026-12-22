@@ -66,7 +66,21 @@ Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client).
   players/home container (public/index.html + public/css/app.css, +25/-3). Inline-SVG camera in
   #screenshot-btn (aria-label, square sizing); .hud-meta container wraps #hud-players + #home-btn
   (flex:1 1 auto) on the pre-existing .game-hud flex-wrap. SMOKE PASS; no JS files touched.
-- Step 2 TODO — item 2 (scores regular, winner bold name+score — winner marking likely game.js) +
-  item 3 (<640px: badges/buttons 4px 14px, input 8px 12px, #guess-form align-items:center).
+- Step 2 DONE — commit 69b151c ([feat/mvp]) step 2: winner-bold score chips + sub-640px compact
+  controls (public/css/app.css + public/js/game.js, +44/-1; ui.js untouched). .player-score 700→400
+  (name already regular → both regular now); setChipWinner() toggles a `winner` class (bold name+
+  score) hooked ONLY to existing win/lose logic — non-final: payload.guesserUsername when
+  guesserCorrect; final: higher score pair, tie → none. FINDING: ui.setPlayer REUSES chips
+  (data-slot), so the class is cleared at turn:start and reset-then-marked at turn:end; final-turn
+  winner stays marked until Home (intended). @media (max-width: 639px): button + #round/#timer/
+  #role-badge padding 4px 14px; #guess-input 8px 12px; #guess-form align-items:center (kept inside
+  the query per user phrasing). #screenshot-btn/#country-trigger keep square-icon sizing (id-level
+  padding, already compact); color/size pickers excluded (fixed-size widgets). SMOKE PASS;
+  node --check OK.
+- GOTCHA (updated): app.css NOW ENDS WITH a trailing newline — step 2 deliberately added the
+  missing `\n` (verified xxd). The "no trailing newline" note above is historical (steps ≤13 only).
+- BATCH COMPLETE 2026-12-22: steps 1–2 DONE (c44ca61, 69b151c) — FINAL GATE closed for the batch.
+  User-side items (no loop action): own visual review of the 4 tweaks (no vision in the loop);
+  push feat/mvp when ready (pushes stay user-managed).
 - Batch knobs: Commits per-step — Checkpoints every step — HANDOFF-polish refresh after each step
   (user-directed). The polish-phase knobs above remain the record for that closed phase.
