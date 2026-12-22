@@ -41,10 +41,12 @@
 
         <div class="room-ui">
           <button id="room-create" type="button">Create room</button>
-          <label for="room-code">Room code</label>
-          <input id="room-code" type="text" maxlength="5" autocapitalize="characters"
-                 placeholder="ABC12" autocomplete="off">
-          <button id="room-join" type="button">Join room</button>
+          <div class="join-row">
+            <button id="room-join" type="button">Join room</button>
+            <label for="room-code">Room code</label>
+            <input id="room-code" type="text" maxlength="5" autocapitalize="characters"
+                   placeholder="ABC12" autocomplete="off">
+          </div>
         </div>
 
         <p id="lobby-status" role="status" aria-live="polite"></p>

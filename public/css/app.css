@@ -132,12 +132,19 @@ button:disabled {
 
 .room-ui {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
   margin-top: 10px;
   padding-top: 14px;
   border-top: var(--border-w) dashed var(--border-color);
+}
+
+.join-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .room-ui label { margin: 0; }
