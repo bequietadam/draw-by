@@ -49,9 +49,12 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   mapping), stroke rendering, guesses (trim+lowercase), role UI, countdown with
   endsAt−receivedAt fraction; unlimited → "∞" no bar. Greps + syntax pass.
   Executed directly by parent.
+- Step 15b: game.js part 2 — giveup button (drawer+unlimited only), in-game
+  next-timer control (next-game-only), turn:end word reveal. Greps + syntax pass.
+  Executed directly by parent.
 
 ## NEXT
-- Step 15b: public/js/game.js part 2 (give-up button + timer-change control).
+- Step 16: public/js/screenshot.js (PNG export).
 
 ## Decisions & gotchas
 - Checkpoint policy (user, verbatim intent): do NOT checkpoint after every step — only surface
@@ -84,7 +87,7 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
   descriptions pre-supplied in each kickoff to avoid research context burn.
 
 ## Exact next step
-- Step 15b — public/js/game.js part 2 (give-up + timer-change control; extends game.js per plan).
+- Step 16 — public/js/screenshot.js (PNG export; see PLAN.md Step 16; Reads: public/js/ui.js).
 
 ## Flag review (pending user, non-blocking)
 - The 8 Group A SVGs are stylized approximations (no vision in loop). User visual review of

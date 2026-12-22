@@ -1,6 +1,6 @@
-// game.js — game screen logic, part 1 (PLAN step 15a): drawing, guesses, role UI.
-// Part 2 (step 15b) will extend this file: #giveup-btn wiring, the in-game
-// next-game timer control, and the giveup word reveal on turn:end.
+// game.js — game screen logic (PLAN steps 15a + 15b): drawing, guesses, role UI,
+// give-up button (drawer + unlimited only), in-game next-game timer control,
+// and the giveup word reveal on turn:end.
 //
 // Contract payloads (Cross-step notes):
 //   turn:start  {role, round, turns, wordLength, endsAt}   endsAt: null = unlimited
@@ -22,6 +22,9 @@ export function initGame(net, { onGameEnd } = {}) {
   const guessForm = $('guess-form');
   const guessInput = $('guess-input');
   const roleBadge = $('role-badge');
+  const giveupBtn = $('giveup-btn');
+  const nextTimerSelect = $('next-timer-select');
+  const nextTimerControl = $('next-timer-control');
 
   const ctx = canvas ? canvas.getContext('2d') : null;
   if (ctx) {
@@ -131,6 +134,31 @@ export function initGame(net, { onGameEnd } = {}) {
     countdown = setInterval(tick, 250);
   }
 
+  // --- give-up button (step 15b): drawer only, unlimited games only -------
+  function syncGiveup() {
+    if (!giveupBtn) return;
+    const show = role === 'drawer' && turnEndsAt === null;
+    giveupBtn.hidden = !show;
+  }
+
+  giveupBtn?.addEventListener('click', () => {
+    if (role !== 'drawer' || turnEndsAt !== null) return; // guard: timed/non-drawer
+    net.emit('game:giveup'); // no payload per contract
+    giveupBtn.hidden = true;
+  });
+
+  // --- in-game timer change (step 15b): next-game-only ---------------------
+  if (nextTimerControl) nextTimerControl.title = 'Applies to the next game only';
+  nextTimerSelect?.addEventListener('change', () => {
+    const raw = nextTimerSelect.value;
+    const seconds = raw === 'null' ? null : Number(raw);
+    if (![30, 60, 90, 210, null].includes(seconds)) return;
+    net.emit('timer:set', { seconds });
+    pushFeed(
+      seconds === null ? 'Next game timer: unlimited.' : `Next game timer: ${seconds}s.`
+    );
+  });
+
   // --- server events -------------------------------------------------------
   net.on('turn:start', (payload = {}) => {
     role = payload.role ?? null;
@@ -148,8 +176,9 @@ export function initGame(net, { onGameEnd } = {}) {
       turnEndsAt = null;
       setTimer(null);
     } else {
-      startCountdown(payload.endsAt);
+      startCountdown(payload.endsAt); // sets turnEndsAt
     }
+    syncGiveup();
   });
 
   net.on('game:stroke', (payload = {}) => {
@@ -163,17 +192,22 @@ export function initGame(net, { onGameEnd } = {}) {
 
   net.on('turn:end', (payload = {}) => {
     stopCountdown();
+    turnEndsAt = null;
+    if (giveupBtn) giveupBtn.hidden = true;
     if (payload.guesserCorrect) {
       pushFeed(`${payload.guesserUsername ?? 'Someone'} guessed it! ✅`);
     } else {
       pushFeed('No one guessed it this turn.');
     }
-    // NOTE: the giveup word reveal (payload.word) is handled in step 15b.
+    // giveup reveal (step 15b): word is broadcast to BOTH players
+    if (payload.word) pushFeed(`The word was: ${payload.word}`);
   });
 
   net.on('game:end', (payload = {}) => {
     stopCountdown();
     role = null;
+    turnEndsAt = null;
+    if (giveupBtn) giveupBtn.hidden = true;
     pushFeed(`Game over — ${payload.turnsPlayed ?? '?'} turns played.`);
     if (onGameEnd) onGameEnd();
   });

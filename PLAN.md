@@ -215,8 +215,8 @@
 - **Acceptance:** `grep -c "game:giveup" public/js/game.js` ≥ 1; `grep -c "timer:set" public/js/game.js` ≥ 1; code review: giveup button hidden for the guesser and for timed games; timer control states next-game-only semantics.
 - **Verify:** the grep commands above
 - **Type:** IMPLEMENT
-- **Status:** TODO
-- **Summary:** —
+- **Status:** DONE
+- **Summary:** game.js part 2 — #giveup-btn wired (visible drawer+unlimited only via syncGiveup; click-guarded; hidden on turn:end/game:end), #next-timer-select emits timer:set with next-game-only title + feed note, turn:end word reveal broadcast to both. Greps: game:giveup=1, timer:set=1; syntax OK. Executed directly by parent.
 
 ## Step 16 — public/js/screenshot.js (PNG export)
 - **Goal:** Implement `downloadScreenshot({canvas, word, players})`: composite the drawing canvas onto a padded offscreen canvas with the word + both usernames + flags (emoji as text; entries with `flagUrl` drawn from `new Image()` loaded via Promise.all before compositing), then trigger client-side download via `toDataURL('image/png')` and a temporary `<a download>`.
