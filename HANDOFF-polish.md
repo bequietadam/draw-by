@@ -54,3 +54,19 @@ Realtime 2-player drawing & guessing game (Node + socket.io, vanilla JS client).
 ## Active knobs
 - Commits: commit-at-end — Checkpoints: none (run all steps; surface only surprises)
 - Model: 35B IQ3_XXS local — Capabilities: vision: no, browser: no, network: yes
+
+## Post-gate UI batch (user-directed, 2026-12-22)
+- New work AFTER the FINAL GATE above: 4 small UI tweaks (full list in CONTEXT-polish.md's
+  post-gate entry). SMALL ADDITION mode — no plan file; steps 1–2 on feat/mvp.
+- Recording convention (user instruction, verbatim): "also you can add these changes to the
+  context-polish.md once now and then when it's all done, and a quick update handoff-polish.md
+  after each steps." → CONTEXT-polish.md: one batch entry now (done) + one closing line when the
+  batch is done; this file: quick refresh after every step.
+- Step 1 DONE — commit c44ca61 ([feat/mvp]) step 1: screenshot camera icon + header
+  players/home container (public/index.html + public/css/app.css, +25/-3). Inline-SVG camera in
+  #screenshot-btn (aria-label, square sizing); .hud-meta container wraps #hud-players + #home-btn
+  (flex:1 1 auto) on the pre-existing .game-hud flex-wrap. SMOKE PASS; no JS files touched.
+- Step 2 TODO — item 2 (scores regular, winner bold name+score — winner marking likely game.js) +
+  item 3 (<640px: badges/buttons 4px 14px, input 8px 12px, #guess-form align-items:center).
+- Batch knobs: Commits per-step — Checkpoints every step — HANDOFF-polish refresh after each step
+  (user-directed). The polish-phase knobs above remain the record for that closed phase.

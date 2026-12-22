@@ -75,3 +75,22 @@ server on :3000, no build step.
   review passed (all acceptance met, smoke re-run fresh SMOKE PASS 31 checks); step 15 fixed the
   review-found dropdown defect; phase commit 9883d78 on feat/mvp (commit-at-end). Visuals unverified
   (no vision) — flagged for the user's own review.
+
+## Post-gate UI batch (user-directed, 2026-12-22)
+- Four small UI tweaks requested AFTER the polish FINAL GATE: (1) screenshot button → camera icon
+  only; (2) scores regular-weight like the names — only the winner bold (name AND score); (3)
+  screens <640px: badges+buttons padding 4px 14px, #guess-form align-items:center (send button was
+  growing to fit the container), input padding 8px 12px; (4) header: player names+scores and the
+  Home button in ONE container that wraps as a unit to a full-width second line when they don't
+  fit on one line. Mode: SMALL ADDITION, steps 1–2 on feat/mvp, per-step commits + checkpoint per
+  step (batch knobs).
+- Recording convention per user (verbatim): "also you can add these changes to the
+  context-polish.md once now and then when it's all done, and a quick update handoff-polish.md
+  after each steps." → this file: one batch entry now + one closing line when the batch is done;
+  HANDOFF-polish.md: quick refresh after every step.
+- (post-gate UI batch, step 1) Camera icon: inline SVG (stroke=currentColor) inside
+  #screenshot-btn with aria-label="Screenshot"; square icon sizing (padding 10px); screenshot.js
+  does not reference the button text. Header container: new .hud-meta div wraps #hud-players +
+  #home-btn as one flex item (flex:1 1 auto) riding the pre-existing .game-hud flex-wrap:wrap;
+  Home right via margin-left:auto, chips left. Commit c44ca61; SMOKE PASS; no JS touched;
+  index.html (like app.css) ends WITHOUT a trailing newline — preserved.
