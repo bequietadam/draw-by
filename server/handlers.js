@@ -169,15 +169,17 @@ export function register(io, { now } = {}) {
     return min === Infinity ? RULES.UNLIMITED : min
   }
 
-  // `paired {you:{id,username,flag}, opponent:{username,flag}}`, targeted.
+  // `paired {you:{id,username,flag,flagUrl}, opponent:{username,flag,flagUrl}}`,
+  // targeted. flagUrl included so Group A (custom-SVG) players render their
+  // flag client-side — step 16b, out-of-plan user-approved fix.
   const sendPaired = (selfId, otherId) => {
     const s = sockets.get(selfId)
     const me = profiles.get(selfId)
     const op = profiles.get(otherId)
     if (!s || !me || !op) return
     s.emit('paired', {
-      you: { id: selfId, username: me.username, flag: me.flag },
-      opponent: { username: op.username, flag: op.flag },
+      you: { id: selfId, username: me.username, flag: me.flag, flagUrl: me.flagUrl ?? null },
+      opponent: { username: op.username, flag: op.flag, flagUrl: op.flagUrl ?? null },
     })
   }
 

@@ -228,6 +228,15 @@
 - **Status:** DONE
 - **Summary:** public/js/screenshot.js — `downloadScreenshot({canvas, word, players})`: token colors via getComputedStyle, flagUrl images pre-loaded via Promise.all (emoji fallback), padded composite (word header + player band + bordered canvas + caption), toDataURL('image/png') → temporary <a download>. Greps: toDataURL=2, download=6, createElement('a')=1; syntax OK. Executed directly by parent.
 
+## Step 16b — server/handlers.js paired payload flagUrl (OUT-OF-PLAN, user-approved 2026-12-22)
+- **Goal:** Add `flagUrl` to both `you` and `opponent` in the `paired` payload (profiles Map already stores it) so Group A custom-SVG players render flags client-side and the screenshot export can fetch them.
+- **Reads:** server/handlers.js (sendPaired)
+- **Writes:** server/handlers.js (2 additive lines + comment)
+- **Acceptance:** fake-io check — Catalonia player pairs with ES player; `paired.you.flagUrl === '/flags/catalonia.svg'`, `paired.you.flag === null`, `paired.opponent.flagUrl === null`, `paired.opponent.flag === '🇪🇸'`; all four print true.
+- **Type:** FIX (out-of-plan)
+- **Status:** DONE
+- **Summary:** sendPaired now emits flagUrl for both sides (`?? null`). Fake-io functional test prints all four true.
+
 ## Step 17 — public/js/main.js (wiring)
 - **Goal:** Wire everything: import net/ui/lobby/game/screenshot, map every server event from the Cross-step contract to the right handler — including `timer:error` (surface remaining ban seconds) and the giveup `turn:end` word reveal — start the connection on load, and hook the screenshot button.
 - **Reads:** `public/js/net.js`, `public/js/game.js`
