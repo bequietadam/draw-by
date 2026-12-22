@@ -36,6 +36,9 @@ One-line: in-browser Draw Something-style 2-player game, vanilla ESM + socket.io
 
 - ENVIRONMENT: npm default cache ~/.npm is root-owned → EPERM on all npm commands. Workaround
   (proven in step 1): `npm install --cache /tmp/npm-cache-drawsome`. User may `sudo chown` ~/.npm.
+- ENVIRONMENT: parent web_search returns HTTP 402 (insufficient balance, DeepSeek endpoint) as of
+  2026-12-22 — parent cannot do web lookups; flag descriptions are pre-supplied in 2b kickoffs
+  instead. Uncertain details (Breton stripe order) noted for the user's visual review.
 
 - STEP 2b split (2026-12-22): first 2b child ran out of room with zero files written → split
   into 2b1 (catalonia+scotland), 2b2 (basque+galicia), 2b3 (wales+brittany), 2b4 (sicily+sardinia);
