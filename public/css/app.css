@@ -349,23 +349,84 @@ button:disabled {
   color: var(--c-surface);
 }
 
-#next-timer-control {
+/* --- country widget (lobby username row) ------------------------------- */
+.username-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 12px;
-  border-top: var(--border-w) dashed var(--border-color);
-  font-size: 0.85rem;
-  color: var(--c-muted);
 }
 
-#next-timer-control label { font-family: var(--font-display); }
+.username-row input {
+  flex: 1;
+  min-width: 0;
+}
 
-#next-timer-select {
-  font: inherit;
+.country-widget {
+  position: relative;
+}
+
+#country-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  font-size: 1.3rem;
+  line-height: 1;
   background: var(--c-surface);
-  color: var(--c-ink);
-  border: 2px solid var(--border-color);
-  border-radius: 10px 14px 12px 16px / 14px 10px 16px 12px;
+  border: var(--border-w) solid var(--border-color);
+  border-radius: var(--radius-wobble-b);
+}
+
+#country-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 260px;
+  max-height: 260px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--c-surface);
+  border: var(--border-w) solid var(--border-color);
+  border-radius: var(--radius-wobble-a);
+  box-shadow: var(--shadow-hard);
+}
+
+#country-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 6px 8px;
+  cursor: pointer;
+}
+
+#country-list li:hover {
+  background: var(--c-yellow);
+}
+
+.flag-img {
+  height: 1em;
+  width: auto;
+  vertical-align: middle;
+}
+
+/* --- quit-notice toast (fixed bottom-center card) ---------------------- */
+#quit-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: 90vw;
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  text-align: center;
+  background: var(--c-surface);
+  border: var(--border-w) solid var(--border-color);
+  border-radius: var(--radius-wobble-a);
+  box-shadow: var(--shadow-hard);
 }

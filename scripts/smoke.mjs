@@ -1,10 +1,11 @@
-// smoke.mjs — two-client end-to-end smoke test (PLAN step 18 + round-flow step 8)
+// smoke.mjs — two-client end-to-end smoke test (PLAN step 18 + round-flow step 8,
+// extended by polish step 14: turn:end score/points + game:left username)
 // Spawns the server with ROUND_ADVANCE_MS=3000 (round auto-advance in ~3s),
 // plays one full timed game (6 correct guesses — turn 1 advances via BOTH
 // round:next clicks, turns 2–5 via auto-advance, turn 6 is the final turn),
 // then an unlimited game with a give-up word reveal + round:next advance +
-// game:leave → game:left, then checks the timer:set rate limit. Exits
-// non-zero on any failure. Run: npm run smoke
+// game:leave → game:left {username}, then checks the timer:set rate limit.
+// Exits non-zero on any failure. Run: npm run smoke
 //
 // Order matters: the rate-limit ban blocks timer:set changes, so the
 // unlimited game (which needs timer:set null on BOTH clients) runs BEFORE
@@ -148,6 +149,15 @@ async function main() {
       if (turn === 1) {
         ok(end?.reason === 'correct', "game 1 turn 1: turn:end reason === 'correct'");
         ok(end?.final === false, 'game 1 turn 1: turn:end final === false');
+        ok(Array.isArray(end.score) && end.score.length === 2 &&
+          end.score.every((e) => typeof e?.points === 'number' && typeof e?.username === 'string'),
+          'game 1 turn 1: turn:end score = [{username, points} × 2]');
+        const guesser = end.score.find((e) => e?.username === end.guesserUsername);
+        const other = end.score.find((e) => e?.username !== end.guesserUsername);
+        ok(typeof guesser?.points === 'number' && guesser.points > 0,
+          `game 1 turn 1: guesser entry points > 0 (got ${guesser?.points})`);
+        ok(typeof other?.points === 'number' && other.points === 0,
+          `game 1 turn 1: non-guesser entry points === 0 (got ${other?.points})`);
         // Both-click advance: vote immediately (beats the 3s auto-advance).
         // The next iteration's nextTurn() asserts the following turn:start.
         a.emit('round:next');
@@ -180,6 +190,8 @@ async function main() {
     ok(endA?.word === t2.word && endB?.word === t2.word, 'give-up: word revealed to BOTH players');
     ok(endA?.reason === 'giveup' && endB?.reason === 'giveup',
       "give-up: turn:end reason === 'giveup' on both");
+    ok(endA?.points === 0 && endB?.points === 0,
+      'give-up: turn:end points === 0 on both (unlimited mode awards no points)');
 
     // Unlimited-mode round advance: both vote round:next → second turn:start.
     a.emit('round:next');
@@ -187,10 +199,12 @@ async function main() {
     const t2b = await nextTurn(recA, recB);
     ok(!!t2b.word, 'game 2: second turn:start after both round:next votes');
 
-    // game:leave (client A) → game:left to the remaining player (client B).
+    // game:leave (client A) → game:left to the remaining player (client B),
+    // carrying the leaver's username (polish step 3 / assumption 1).
     a.emit('game:leave');
-    await recB.next('game:left');
-    ok(true, 'game:leave: client B received game:left');
+    const left = await recB.next('game:left');
+    ok(left?.username === 'ann',
+      `game:leave: game:left payload username === 'ann' (got ${left?.username})`);
 
     // --- rate limit: 11 timer:set in one second → ban -----------------------
     for (let i = 0; i < 11; i += 1) {

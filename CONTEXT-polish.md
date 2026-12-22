@@ -1,0 +1,73 @@
+# CONTEXT — draw-by
+
+Two-player online Pictionary ("draw & guess") — vanilla ESM client + express/socket.io
+server on :3000, no build step.
+
+<!-- Append-only. Seeded by the planning subagent; step subagents append 1-3 lines per notable
+     decision. NEVER rewritten wholesale; a new session reads it and never truncates it. -->
+
+## Key architectural decisions
+- (MVP + round-flow, carried forward) GameRoom (server/game.js) is the only mutable binding
+  (timers + event dispatch); rules.js stays pure/transport-agnostic. Full inherited list:
+  CONTEXT-round-flow.md "Key architectural decisions" + PLAN-round-flow.md Assumptions 1–12.
+- (polish) Scoring: points = remaining clock seconds (ceil), computed in rules.endTurn —
+  replaces the MVP flat +1; unlimited mode (deadline null) awards 0. Score accumulates
+  across rounds within one game (state.score) and resets on a new game.
+- (polish) `turn:end` gains `score: [{username, points}×2]` + `points`; `game:left` gains
+  `{username}`. `game:end` is unchanged. No new socket event names.
+- (polish) The final turn shows a final-score banner instead of the round-flow "no banner,
+  straight to lobby" behavior (game:end no longer hides the banner) — revises round-flow
+  assumption 5 on purpose.
+- (polish) In-game timer control removed entirely (markup + handler + dead CSS); the server
+  `timer:set` layer stays — timer choice is lobby-only.
+- (polish) Quit notice: client-side lobby toast (`#quit-notice`, ~4s) fed by the existing
+  `game:left` payload; Home-click path only — socket disconnect stays silent.
+- (polish) Country picker: custom flag-only trigger (`#country-trigger`) + flag/name list
+  (`#country-list`) replacing the native select; shared/countries.js stays the single source.
+
+## Naming / API conventions
+- Socket events are lowercase colon-names; the client contract lives in main.js
+  CONTRACT_EVENTS + the header comments of game.js/handlers.js — update both when adding
+  an event (inherited; unchanged this phase — no new events).
+- Score payloads are username-keyed `{username, points}` pairs ordered [player0, player1]
+  (the client never learns its seat index).
+- Flag rendering convention (mirrors ui.js setPlayer): `flagUrl` set → `<img src>`, else the
+  emoji `flag` text.
+- New DOM ids this phase: `#country-trigger`, `#country-list`, `#quit-notice` (+
+  `.username-row` class). Dead ids: `#country-select`, `#next-timer-control`,
+  `#next-timer-select`.
+
+## Durable "why"
+- Locked polish decisions WITH their rejected alternatives live in PLAN-polish.md
+  "Assumptions" (items 1–8) — cross-reference, don't duplicate.
+- Inherited locked decisions (round gating, wait-state semantics, event names) live in
+  PLAN-round-flow.md "Assumptions" 1–12 — do not re-litigate; the ONE deliberate revision
+  is assumption 4 above (final banner), which overrides round-flow assumption 5.
+- The server owns ALL timing; clients never drive game state (inherited durable "why").- (polish, step 3) `game:left` username is read from `profiles.get(socket.id)` in the
+  `game:leave` handler — socket.id IS the leaver there; `?? ''` fallback mirrors the
+  existing idiom at handlers.js:353. `profiles` is a closure Map (handlers.js:160).
+- (polish, step 7) `game:end` keeps its `onGameEnd()` callback — the step notes only removed
+  `hideRoundBanner()`. IF main.js's `onGameEnd` auto-switches to the lobby, the final-score
+  banner would still be hidden by the screen switch; verify during the user's end-of-run review.
+- (polish, step 7b) RESOLVES the step 7 flag: main.js's `onGameEnd` no longer calls
+  `showScreen('screen-lobby')` — it is a documented NO-OP, so the final-score banner stays
+  on the game screen until Home (assumption 4). Home/`game:left` handlers untouched.
+- (polish, step 8) `#country-trigger` is intentionally EMPTY in markup (flag content is
+  populated by lobby.js in step 9); the select's "options populated at runtime" comment was
+  removed with the select since the runtime populate now targets `#country-list`.
+- (polish, step 9) Selection state lives in lobby.js closure: `selectedCode` (+ module-level
+  `COUNTRY_BY_CODE` Map) and `manualCountry` set true on list-item click — replacing the old
+  `<select>` change listener; auto-detect writes only while `!manualCountry`, so semantics match.
+- (polish, step 12) `#country-trigger` is a fixed 44×44 square (padding 6px, wobble-b radius
+  matching the shared button treatment) overriding the global yellow button bg to --c-surface;
+  dropdown li hover uses --c-yellow (the highlight token — no hover-bg pattern existed before).
+- (polish, step 12) `.username-row input` got `min-width: 0` alongside flex: 1 (matches the
+  existing `#guess-input` precedent); app.css EOF no-trailing-newline invariant preserved.
+- (polish, step 13) `#quit-notice` toast uses `--radius-wobble-a` (card-style, matching
+  `#country-list`; wobble-b is reserved for buttons) and z-index 60 (above the country
+  dropdown's 40); default-hidden via the existing global `[hidden]` rule (app.css:20).
+- (polish, step 14) Smoke score assertions key the guesser entry off `end.guesserUsername`
+  (verified present in the live turn:end payload — guesser scored 60 pts on turn 1);
+  `game:left` username assertion confirms step 3's payload end-to-end. Phase E2E gate passed.
+- (polish, step 15) Convention: show/hide UI via the `hidden` PROPERTY (reflects to the attribute;
+  global `[hidden]` rule app.css:20) — never a `.hidden` class (no such rule); lobby.js now property-based.

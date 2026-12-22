@@ -13,8 +13,8 @@
 //   game:stroke   → game.js   (render remote/local stroke segments)
 //   game:guess    → game.js   (feed line, ✅ on correct)
 //   turn:end      → game.js   (feed + giveup word reveal to both)
-//   game:end      → game.js   (feed + back to lobby)
-//   game:left     → main.js   (opponent hit Home → back to lobby)
+//   game:end      → game.js   (feed + final-score banner stays until Home)
+//   game:left     → main.js   (back to lobby + quit toast)
 
 import { createNet } from './net.js';
 import { showScreen, setPlayer, pushFeed } from './ui.js';
@@ -26,6 +26,10 @@ const CONTRACT_EVENTS = new Set([
   'paired', 'room:created', 'turn:start', 'game:stroke', 'game:guess',
   'turn:end', 'game:end', 'timer:error', 'profile:error', 'game:left',
 ]);
+
+// Module-scope handle for the quit-notice toast timer (step 11): back-to-back
+// quits clear the previous timeout so the toast timer restarts.
+let quitNoticeTimer = null;
 
 function boot() {
   const net = createNet({
@@ -54,9 +58,10 @@ function boot() {
   });
 
   const game = initGame(net, {
-    onGameEnd() {
-      showScreen('screen-lobby');
-    },
+    // NO-OP (PLAN-polish step 7b / assumption 4): the final-score banner rendered
+    // by game.js on the final `turn:end` stays on the game screen until the user
+    // clicks Home (Home already emits `game:leave` + switches screens, above).
+    onGameEnd() {},
   });
 
   // Screenshot hook: composite word (drawer) + both players (flags per contract).
@@ -76,8 +81,19 @@ function boot() {
     showScreen('screen-lobby');
   });
 
-  // Opponent hit Home → return to the lobby too (leaver-side is above).
-  net.on('game:left', () => showScreen('screen-lobby'));
+  // Opponent hit Home → return to the lobby too (leaver-side is above) and
+  // surface the quit toast (PLAN-polish step 11 / assumption 1): the leaver's
+  // username rides the `game:left` payload; auto-dismiss after ~4s.
+  net.on('game:left', (payload = {}) => {
+    showScreen('screen-lobby');
+    const notice = document.getElementById('quit-notice');
+    if (notice) {
+      notice.textContent = `${payload?.username ?? 'Your opponent'} left the game.`;
+      notice.hidden = false;
+      clearTimeout(quitNoticeTimer);
+      quitNoticeTimer = setTimeout(() => { notice.hidden = true; }, 4000);
+    }
+  });
 
   // Coverage guard: anything outside the contract is surfaced, never swallowed.
   net.socket.onAny?.((event) => {

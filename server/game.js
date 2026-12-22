@@ -30,10 +30,13 @@
 //   turn:start {role: 'drawer'|'guesser', round, turns, wordLength, endsAt}
 //               (+ word on the drawer's copy only; endsAt is epoch ms or null)
 //   turn:end   {guesserCorrect, guesserUsername, nextRound, reason, final,
-//               roles: {drawer, guesser}, word?}
+//               roles: {drawer, guesser}, word?, score, points}
 //               — roles/nextRound describe the UPCOMING turn (usernames);
 //               after the final turn they describe the ended game's last round.
 //               `word` present only on the giveup reveal.
+//               `score`: running score as [{username, points}, {username,
+//               points}] in player0/player1 order; `points`: earned this round
+//               (0 when nobody scored). Both feed the client banners (step 7).
 //               `reason`: 'correct'|'timeout'|'giveup' (why the turn ended);
 //               `final`: was this the last turn? final → game:end follows
 //               (no round wait); otherwise the room waits for both players.
@@ -177,7 +180,11 @@ export class GameRoom {
         guesser: this.players[s.guesser].username
       },
       reason,
-      final: s.phase === 'ended'
+      final: s.phase === 'ended',
+      // Running score (player0/player1 order, username-keyed) + points earned
+      // this round — the client banners render them (step 7; assumptions 4–5).
+      score: this.players.map((p, i) => ({ username: p.username, points: s.score[i] })),
+      points: s.lastResult ? (s.lastResult.points ?? 0) : 0
     };
     if (revealWord && s.lastResult) payload.word = s.lastResult.word;
     this.#emit('turn:end', payload);

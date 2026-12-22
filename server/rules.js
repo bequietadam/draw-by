@@ -12,9 +12,12 @@
 // - No socket.io, no timers, no I/O: the caller drives `tick(state, now)` and
 //   guesses with its own clock/transport. Optional `now` parameters default to
 //   Date.now() and exist for deterministic tests.
-// - Scoring: a correct guess awards the current guesser +1 point.
+// - Scoring: time-based — a correct guess in a timed game awards
+//   `max(0, ceil((deadline − now) / 1000))` points (the remaining clock
+//   seconds); unlimited mode (deadline === null) awards 0 points.
 // - `lastResult` records the most recent completed turn:
-//   `{guesserCorrect, word, round}` — the word is what Step 6 reveals on giveup.
+//   `{guesserCorrect, points, word, round}` — the word is what Step 6 reveals
+//   on giveup; `points` is what the guesser earned this turn (0 when incorrect).
 //
 // State shape (owned here, simple + deterministic):
 //   {phase: 'playing'|'ended', timerSeconds, totalTurns, round, drawer, guesser,
@@ -89,11 +92,14 @@ export function createGame({ words, seed, timerSeconds, now = Date.now() } = {})
 function endTurn(state, guesserCorrect, now) {
   if (state.phase !== 'playing') return { ...state };
   const score = [...state.score];
-  if (guesserCorrect) score[state.guesser] += 1;
+  const points = guesserCorrect
+    ? (state.deadline === null ? 0 : Math.max(0, Math.ceil((state.deadline - now) / 1000)))
+    : 0;
+  if (guesserCorrect) score[state.guesser] += points;
   const ended = {
     ...state,
     score,
-    lastResult: { guesserCorrect, word: state.word, round: state.round }
+    lastResult: { guesserCorrect, points, word: state.word, round: state.round }
   };
   if (ended.round >= ended.totalTurns) return { ...ended, phase: 'ended' };
   return advance(ended, now);

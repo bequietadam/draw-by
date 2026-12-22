@@ -17,14 +17,16 @@
 
       <div class="lobby-panel">
         <label for="username-input">Username</label>
-        <input id="username-input" type="text" maxlength="20" autocomplete="nickname"
-               placeholder="your name">
-
-        <label for="country-select">Country</label>
-        <select id="country-select">
-          <option value="">— pick a country —</option>
-          <!-- options populated at runtime from shared/countries.js (single source) -->
-        </select>
+        <div class="username-row">
+          <input id="username-input" type="text" maxlength="20" autocomplete="nickname"
+                 placeholder="your name">
+          <div class="country-widget">
+            <button id="country-trigger" type="button"
+                    aria-haspopup="listbox" aria-expanded="false"
+                    aria-label="Pick a country"></button>
+            <ul id="country-list" role="listbox" hidden></ul>
+          </div>
+        </div>
 
         <label for="timer-select">Turn timer</label>
         <select id="timer-select">
@@ -85,19 +87,10 @@
             <button type="submit">Send</button>
           </form>
           <button id="giveup-btn" type="button" hidden>Give up &amp; reveal word</button>
-          <div id="next-timer-control" aria-label="Timer for next game">
-            <label for="next-timer-select">Next game timer</label>
-            <select id="next-timer-select">
-              <option value="30">30s</option>
-              <option value="60" selected>60s</option>
-              <option value="90">90s</option>
-              <option value="210">210s</option>
-              <option value="null">Unlimited</option>
-            </select>
-          </div>
         </aside>
       </div>
     </section>
   </main>
+  <div id="quit-notice" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

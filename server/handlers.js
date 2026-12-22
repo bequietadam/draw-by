@@ -63,7 +63,9 @@
 //   - game:leave (Home button): the leaver STAYS CONNECTED. Both games-map
 //     entries are deleted FIRST (so a concurrent/duplicate leave is a no-op),
 //     then room.abort(), pairing.leave for both, and `game:left` goes to the
-//     REMAINING player's socket only — the leaver gets no emit.
+//     REMAINING player's socket only — the leaver gets no emit. Payload:
+//     `{username}` (leaver's username from the profiles map, '' if unknown)
+//     so the remaining player's toast can name the quitter (polish step 3).
 //   - During the wait, game:draw / game:guess / game:giveup are IGNORED
 //     (assumption 9 — rules state has already advanced to the next round).
 //   - GameRoom gets advanceDelayMs from ROUND_ADVANCE_MS env (default 60000;
@@ -390,7 +392,9 @@ export function register(io, { now } = {}) {
       entry.room.abort()
       leavePairing(entry)
       for (const pid of entry.players) {
-        if (pid !== socket.id) sockets.get(pid)?.emit('game:left')
+        if (pid !== socket.id) {
+          sockets.get(pid)?.emit('game:left', { username: profiles.get(socket.id)?.username ?? '' })
+        }
       }
     })
 

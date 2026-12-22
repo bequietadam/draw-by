@@ -1,14 +1,17 @@
 // game.js — game screen logic (PLAN steps 15a + 15b + round-flow step 4): drawing,
-// guesses, role UI, give-up button (drawer + unlimited only), in-game next-game
-// timer control, giveup word reveal on turn:end, won/lost round banner, canvas
-// wipe on the next turn:start, and the round:next vote button.
+// guesses, role UI, give-up button (drawer + unlimited only), giveup word reveal
+// on turn:end, won/lost round banner, canvas wipe on the next turn:start, and
+// the round:next vote button.
 //
 // Contract payloads (Cross-step notes):
 //   turn:start  {role, round, turns, wordLength, endsAt}   endsAt: null = unlimited
 //   game:stroke {x, y, last, color, size, from}
 //   game:guess  {username, text, correct}
-//   turn:end    {guesserCorrect, guesserUsername, nextRound, roles, word?, reason, final}
-//               reason: 'correct'|'timeout'|'giveup'; final: true on the last turn
+//   turn:end    {guesserCorrect, guesserUsername, nextRound, roles, word?, reason, final,
+//                score, points}
+//               reason: 'correct'|'timeout'|'giveup'; final: true on the last turn;
+//               score: [{username, points}, {username, points}] (player0/player1 order);
+//               points: points earned this round (0 when nobody guessed)
 //   game:end    {turnsPlayed}
 
 import { pushFeed, setRound, setRole, setTimer } from './ui.js';
@@ -25,8 +28,6 @@ export function initGame(net, { onGameEnd } = {}) {
   const guessInput = $('guess-input');
   const roleBadge = $('role-badge');
   const giveupBtn = $('giveup-btn');
-  const nextTimerSelect = $('next-timer-select');
-  const nextTimerControl = $('next-timer-control');
   const roundBanner = $('round-banner');
   const roundBannerText = $('round-banner-text');
   const nextRoundBtn = $('next-round-btn');
@@ -153,21 +154,18 @@ export function initGame(net, { onGameEnd } = {}) {
     giveupBtn.hidden = true;
   });
 
-  // --- in-game timer change (step 15b): next-game-only ---------------------
-  if (nextTimerControl) nextTimerControl.title = 'Applies to the next game only';
-  nextTimerSelect?.addEventListener('change', () => {
-    const raw = nextTimerSelect.value;
-    const seconds = raw === 'null' ? null : Number(raw);
-    if (![30, 60, 90, 210, null].includes(seconds)) return;
-    net.emit('timer:set', { seconds });
-    pushFeed(
-      seconds === null ? 'Next game timer: unlimited.' : `Next game timer: ${seconds}s.`
-    );
-  });
-
   // --- round banner + next-round vote (round-flow step 4) -------------------
   function hideRoundBanner() {
     if (roundBanner) roundBanner.hidden = true;
+  }
+
+  // polish step 7 (assumptions 4–5): running-score line "a n – b m" from
+  // turn:end's score pairs [{username, points}, {username, points}].
+  function scoreLine(score) {
+    const [a, b] = Array.isArray(score) ? score : [];
+    const name = (p) => p?.username ?? '?';
+    const pts = (p) => p?.points ?? 0;
+    return `${name(a)} ${pts(a)} – ${name(b)} ${pts(b)}`;
   }
 
   nextRoundBtn?.addEventListener('click', () => {
@@ -224,10 +222,20 @@ export function initGame(net, { onGameEnd } = {}) {
     }
     // giveup reveal (step 15b): word is broadcast to BOTH players
     if (payload.word) pushFeed(`The word was: ${payload.word}`);
-    // round-flow (step 4): won/lost banner on non-final turns; on the final
-    // turn game:end follows and hides the banner (safety net in that handler).
+    // round-flow (step 4) + polish step 7 (assumption 4): won/lost banner with
+    // the running score on non-final turns; on the FINAL turn the banner shows
+    // the final score instead and stays visible until the user clicks Home.
     if (payload.final) {
-      hideRoundBanner();
+      const [a, b] = Array.isArray(payload.score) ? payload.score : [];
+      let text;
+      if (a && b && a.points === b.points) {
+        text = `Game over — it's a tie: ${a.points} – ${b.points}!`;
+      } else {
+        text = `Game over — Final: ${a?.username ?? '?'} ${a?.points ?? 0} – ${b?.username ?? '?'} ${b?.points ?? 0}`;
+      }
+      if (roundBanner) roundBanner.hidden = false;
+      if (roundBannerText) roundBannerText.textContent = text;
+      if (nextRoundBtn) nextRoundBtn.hidden = true;
     } else {
       if (roundBanner) roundBanner.hidden = false;
       let text;
@@ -239,8 +247,11 @@ export function initGame(net, { onGameEnd } = {}) {
         // giveup — word also stays in the feed above
         text = `Round lost — the word was: ${payload.word}`;
       }
+      if (payload.points > 0) text += ` +${payload.points} pts`;
+      text += ` — Score: ${scoreLine(payload.score)}`;
       if (roundBannerText) roundBannerText.textContent = text;
       if (nextRoundBtn) {
+        nextRoundBtn.hidden = false; // un-hide (the final branch hides it)
         nextRoundBtn.disabled = false;
         nextRoundBtn.textContent = 'Next round';
       }
@@ -253,7 +264,8 @@ export function initGame(net, { onGameEnd } = {}) {
     turnEndsAt = null;
     currentWord = null;
     if (giveupBtn) giveupBtn.hidden = true;
-    hideRoundBanner(); // safety: the final turn never shows the banner
+    // polish step 7 (assumption 4): NO hideRoundBanner() here — the final-score
+    // banner set on the final turn:end stays visible until the user clicks Home.
     pushFeed(`Game over — ${payload.turnsPlayed ?? '?'} turns played.`);
     if (onGameEnd) onGameEnd();
   });

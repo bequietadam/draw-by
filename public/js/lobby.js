@@ -1,57 +1,109 @@
 // lobby.js — lobby behavior (PLAN step 14)
-// Country dropdown (single source: /shared/countries.js), timezone auto-detect,
-// profile validation, pairing buttons, timer selector (next-game-only), and the
-// timer:set rate-limit ban UI. Server-event wiring for game events lives in
-// main.js (step 17); lobby-owned events are wired here.
+// Country picker widget (flag-only trigger + flag/name list; single source:
+// /shared/countries.js), timezone auto-detect, profile validation, pairing
+// buttons, timer selector (next-game-only), and the timer:set rate-limit ban
+// UI. Server-event wiring for game events lives in main.js (step 17);
+// lobby-owned events are wired here.
 
 import { COUNTRIES, countryFromTimezone } from '/shared/countries.js';
 
 // Room-code alphabet locked in the Cross-step contract (no O/0/I/1).
 const CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const TIMER_VALUES = new Set([30, 60, 90, 210, null]);
+const COUNTRY_BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]));
 
 export function initLobby(net, { onPaired, onRoomCreated } = {}) {
   const $ = (id) => document.getElementById(id);
   const usernameInput = $('username-input');
-  const countrySelect = $('country-select');
+  const countryTrigger = $('country-trigger');
+  const countryList = $('country-list');
   const timerSelect = $('timer-select');
   const roomCodeInput = $('room-code');
   const statusEl = $('lobby-status');
 
-  let manualCountry = false; // manual dropdown selection always beats auto-detect
+  let selectedCode = ''; // selected country code (assumption 7: lives here)
+  let manualCountry = false; // manual list pick always beats auto-detect
   let banTimer = null;
 
   const setStatus = (text) => {
     if (statusEl) statusEl.textContent = text ?? '';
   };
 
-  // --- country dropdown ------------------------------------------------
+  // --- country widget ----------------------------------------------------
+  // Flag element follows the ui.js setPlayer convention: flagUrl set →
+  // <img class="flag-img">, else the emoji `flag` text.
+  function buildFlag(c) {
+    if (c.flagUrl) {
+      const img = document.createElement('img');
+      img.className = 'flag-img';
+      img.src = c.flagUrl;
+      img.alt = '';
+      return img;
+    }
+    const span = document.createElement('span');
+    span.textContent = c.flag ?? '';
+    return span;
+  }
+
   function populateCountries() {
-    if (!countrySelect) return;
+    if (!countryList) return;
     for (const c of COUNTRIES) {
-      const opt = document.createElement('option');
-      opt.value = c.code;
-      // flag emoji as text (flagUrl entries have flag: null → name only)
-      opt.textContent = c.flag ? `${c.flag} ${c.name}` : c.name;
-      countrySelect.appendChild(opt);
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', 'false');
+      li.dataset.code = c.code;
+      li.appendChild(buildFlag(c));
+      const name = document.createElement('span');
+      name.textContent = c.name;
+      li.appendChild(name);
+      li.addEventListener('click', () => selectCountry(c.code));
+      countryList.appendChild(li);
     }
   }
 
-  // Auto-detect from the browser timezone; a manual change opts out forever.
+  // The trigger shows ONLY the selected flag — empty when nothing is picked.
+  function renderTrigger() {
+    if (!countryTrigger) return;
+    countryTrigger.textContent = '';
+    const entry = COUNTRY_BY_CODE.get(selectedCode);
+    if (!entry) return;
+    countryTrigger.appendChild(buildFlag(entry));
+  }
+
+  function closeCountryList() {
+    if (!countryList) return;
+    countryList.hidden = true;
+    countryTrigger?.setAttribute('aria-expanded', 'false');
+  }
+
+  function selectCountry(code) {
+    selectedCode = code;
+    manualCountry = true; // manual override: never auto-overwritten again
+    renderTrigger();
+    for (const li of countryList?.querySelectorAll('li[data-code]') ?? []) {
+      li.setAttribute('aria-selected', String(li.dataset.code === code));
+    }
+    closeCountryList();
+  }
+
+  // Auto-detect from the browser timezone; a manual pick opts out forever.
   function autoDetectCountry() {
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const entry = countryFromTimezone(tz);
-      if (entry && !manualCountry && countrySelect) countrySelect.value = entry.code;
+      if (entry && !manualCountry) {
+        selectedCode = entry.code;
+        renderTrigger();
+      }
     } catch {
-      /* no Intl timezone support → leave the placeholder selected */
+      /* no Intl timezone support → nothing selected */
     }
   }
 
   // --- validation -------------------------------------------------------
   function validateProfile() {
     const username = (usernameInput?.value ?? '').trim();
-    const countryCode = countrySelect?.value ?? '';
+    const countryCode = selectedCode;
     if (!username) {
       setStatus('Pick a username first.');
       return null;
@@ -98,6 +150,20 @@ export function initLobby(net, { onPaired, onRoomCreated } = {}) {
     }
     setStatus('Joining room…');
     sendProfileThen(profile, 'room:join', { code });
+  });
+
+  // --- country widget wiring ----------------------------------------------
+  countryTrigger?.addEventListener('click', () => {
+    if (!countryList) return;
+    countryList.hidden = !countryList.hidden;
+    countryTrigger.setAttribute('aria-expanded', String(!countryList.hidden));
+  });
+
+  // Click outside the widget closes the list (trigger clicks stay inside it).
+  document.addEventListener('click', (ev) => {
+    const target = ev.target;
+    if (target instanceof Element && target.closest('.country-widget')) return;
+    closeCountryList();
   });
 
   // --- timer selector (next-game-only semantics) -------------------------
@@ -151,9 +217,6 @@ export function initLobby(net, { onPaired, onRoomCreated } = {}) {
 
   // --- init ----------------------------------------------------------------
   populateCountries();
-  countrySelect?.addEventListener('change', () => {
-    manualCountry = true; // manual override: never auto-overwritten again
-  });
   autoDetectCountry();
 
   return { setStatus };
