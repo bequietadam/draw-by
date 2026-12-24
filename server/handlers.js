@@ -189,6 +189,22 @@
 //     discipline). No timers: expiry stays with the store sweeper (assumption
 //     7a). Routing only — guesser `:rec` segment delivery is step 11a-ii;
 //     the sync guess path below is byte-for-byte unchanged.
+//
+// Async-play (PLAN-async-play step 11a-ii): guesser `:rec` delivery (doc 01 §4.4).
+//   - The guesser's `room:snapshot` now carries `segments` — the `code + ':rec'`
+//     recording (drawing data, never the word) — so the guesser can replay/watch
+//     the drawing on reconnect (fetch-on-connect).
+//   - On seal (`game:submit`), the guesser's targeted `room:updated
+//     {phase:'guessing', ...guesserView}` now also carries `segments` (the
+//     just-completed drawing); delivered only when the guesser is online.
+//   - `:rec` is a CUMULATIVE per-game recording (no per-segment round marker,
+//     no per-round reset — the step 5/9b shape), so `segments` includes earlier
+//     rounds' strokes too. True per-round slicing would need round markers on
+//     segments or a boundary tracked in asyncRound.sweepDeadlines — deferred
+//     (11b/owner). guesserView is reused as-is (view fields unchanged); the
+//     recording is read from the `:rec` store record via the existing accessor
+//     pattern (recordAsyncSegment). Deadline-expiry (sweepDeadlines) has NO
+//     existing notify seam — expiry delivery remains deferred.
 
 import { RULES, applyGuess, createGame } from './rules.js'
 import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn } from './asyncRound.js'
@@ -431,8 +447,14 @@ export function register(io, { now } = {}) {
     }
     if (!isDrawer) {
       // Guesser-facing payload: guesserView fields only — wordLength, never
-      // the word (doc 01 §4.5).
+      // the word (doc 01 §4.5). Async-play step 11a-ii: `segments` carries the
+      // `code + ':rec'` recording (drawing data, never the word) so the
+      // guesser can replay/watch the drawing on reconnect. `:rec` is
+      // cumulative per game (no round markers — step 5/9b shape), so this
+      // includes earlier rounds' strokes too; per-round slicing is deferred
+      // (header block, step 11a-ii).
       const view = guesserView(record)
+      const rec = store.get(entry.code + ':rec')
       socket.emit('room:snapshot', {
         mode: 'async',
         code: entry.code,
@@ -443,6 +465,7 @@ export function register(io, { now } = {}) {
         wordLength: view?.wordLength ?? record.state.wordLength,
         score: view?.score ?? [...record.state.score],
         deadline: view?.endsAt ?? null,
+        segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
         opponentOnline,
       })
       snapshotSent.add(socket.id)
@@ -844,9 +867,13 @@ export function register(io, { now } = {}) {
       // Tell the guesser (if online) that drawing is sealed — word-free,
       // mirroring the turn:end discipline (the word is revealed only at
       // resolution). Payload = guesserView: round/wordLength/score/endsAt.
+      // Async-play step 11a-ii: + `segments` — the just-sealed `:rec` recording
+      // (drawing data, never the word; cumulative per game — header block).
+      const rec = store.get(entry.code + ':rec')
       sockets.get(entry.players[next.state.guesser])?.emit('room:updated', {
         phase: 'guessing',
         ...guesserView(next),
+        segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
       })
     })
 
