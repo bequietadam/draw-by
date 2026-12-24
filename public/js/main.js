@@ -15,6 +15,11 @@
 //   turn:end      → game.js   (feed + giveup word reveal to both)
 //   game:end      → game.js   (feed + final-score banner stays until Home)
 //   game:left     → main.js   (back to lobby + quit toast)
+//   room:snapshot → main.js   (async-play step 12: lobby "game waiting" badge —
+//                     pending async game + turn status; game.js owns the
+//                     game-screen replay/restore on the same event)
+//   room:updated  → game.js   (guesser async notifies) + main.js (badge status
+//                     refresh WHILE the badge is already visible — never shows it)
 
 import { createNet } from './net.js';
 import { showScreen, setPlayer, pushFeed } from './ui.js';
@@ -25,6 +30,10 @@ import { downloadScreenshot } from './screenshot.js';
 const CONTRACT_EVENTS = new Set([
   'paired', 'room:created', 'turn:start', 'game:stroke', 'game:guess',
   'turn:end', 'game:end', 'timer:error', 'profile:error', 'game:left',
+  // async-play (steps 10-12): game.js consumes these for the game screen;
+  // main.js consumes room:snapshot/room:updated for the lobby badge. Listed
+  // so the coverage guard below does not warn on a handled contract event.
+  'room:snapshot', 'room:updated',
 ]);
 
 // Module-scope handle for the quit-notice toast timer (step 11): back-to-back
@@ -92,6 +101,68 @@ function boot() {
       notice.hidden = false;
       clearTimeout(quitNoticeTimer);
       quitNoticeTimer = setTimeout(() => { notice.hidden = true; }, 4000);
+    }
+  });
+
+  // ---- async-play step 12: lobby "game waiting" badge -----------------------
+  // Shown when `room:snapshot` (async/converted games ONLY — live sync games
+  // get no snapshot, step 10) indicates a pending async game: phase
+  // 'drawing' | 'guessing'. 'done'/unknown phase → hidden. Text/DOM-only,
+  // created + styled here in code (index.html is out of scope); NEVER reads
+  // or renders payload.word (doc 01 §4.5 word secrecy). Does not touch any
+  // game-screen state — game.js independently consumes the same events for
+  // the game screen (steps 10-11b); no offline push in v1: the badge reacts
+  // to room:snapshot/room:updated only (a reconnect re-fetches the snapshot,
+  // the snapshotSent guard is cleared on disconnect, so stale state self-heals).
+  const waitBadge = document.createElement('div');
+  waitBadge.id = 'async-wait-badge';
+  waitBadge.hidden = true;
+  waitBadge.setAttribute('role', 'status');
+  waitBadge.style.cssText = [
+    'position:fixed', 'top:12px', 'right:12px', 'z-index:1000',
+    'max-width:42vw', 'padding:8px 14px', 'border-radius:8px',
+    'background:#1f2937', 'color:#f9fafb',
+    'font:600 14px/1.3 system-ui,sans-serif',
+    'box-shadow:0 2px 8px rgba(0,0,0,.35)',
+    'pointer-events:none', // never blocks clicks on the UI underneath
+  ].join(';') + ';';
+  document.body.appendChild(waitBadge);
+
+  // Turn status from the snapshot's phase/round/role — never from `word`.
+  function waitBadgeText(payload) {
+    const round = typeof payload.round === 'number' ? payload.round : null;
+    const where = round !== null ? `round ${round}` : 'the game';
+    if (payload.phase === 'drawing') {
+      return payload.role === 'drawer'
+        ? `Game waiting — ${where}: your drawing in progress`
+        : `Game waiting — ${where}: drawing in progress`;
+    }
+    if (payload.phase === 'guessing') {
+      return payload.role === 'drawer'
+        ? `Game waiting — ${where}: opponent is guessing`
+        : `Game waiting — ${where}: your turn to guess`;
+    }
+    return 'Game waiting';
+  }
+
+  net.on('room:snapshot', (payload = {}) => {
+    if (!payload || payload.mode !== 'async') { waitBadge.hidden = true; return; }
+    if (payload.phase !== 'drawing' && payload.phase !== 'guessing') {
+      waitBadge.hidden = true; // 'done' (or unknown) → nothing pending
+      return;
+    }
+    waitBadge.textContent = waitBadgeText(payload);
+    waitBadge.hidden = false;
+  });
+
+  net.on('room:updated', (payload = {}) => {
+    // NEVER shows the badge — refreshes text only while a snapshot already
+    // showed it. Guess-notify shapes (handlers.js): seal {phase:'guessing'}
+    // and startRound {guessStarted:true} (no phase field; room:updated
+    // targets the guesser, so guesser wording is correct).
+    if (waitBadge.hidden || !payload) return;
+    if (payload.phase === 'guessing' || payload.guessStarted === true) {
+      waitBadge.textContent = waitBadgeText({ ...payload, phase: 'guessing' });
     }
   });
 
