@@ -92,6 +92,12 @@
 //     validation), appending `{x,y,last,color,size}` to the room's
 //     `{recordings: [...]}` record via getStore() (doc 01 §2.1/§2.5).
 //     Recordings never carry the word (doc 01 §4.5).
+//
+// Async-play (PLAN-async-play step 8a): recording key + async code helper.
+//   - The recording tap writes under `code + ':rec'` — the bare code is
+//     reserved for async state (step 8b). `ensureAsyncCode()` assigns a
+//     5-char code to quick-match games (entry.code === null); INERT until
+//     step 8b wires the mode branch.
 
 import { RULES, applyGuess } from './rules.js'
 import { getStore } from './roomStore.js'
@@ -166,6 +172,29 @@ export function createTimerPreferenceStore() {
       prefs.delete(socketId)
     },
   }
+}
+
+/**
+ * Async-play step 8a: ensure a games entry carries a room code. Quick-match
+ * games start with `code === null`; this assigns a fresh 5-char uppercase-
+ * alnum code that does not collide with existing keys in the room store, and
+ * stores it on the entry (both player socket ids share the entry object).
+ * Returns the entry's code. INERT until step 8b wires the mode branch.
+ */
+export function ensureAsyncCode(entry) {
+  if (!entry) return null
+  if (entry.code != null) return entry.code
+  const taken = new Set(getStore().keys())
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  let code = ''
+  do {
+    code = ''
+    for (let i = 0; i < 5; i += 1) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)]
+    }
+  } while (taken.has(code))
+  entry.code = code
+  return code
 }
 
 /**
@@ -390,13 +419,15 @@ export function register(io, { now } = {}) {
       // payload validation), so only valid in-round segments are recorded.
       // INERT for sync rooms today: `asyncRooms` is empty until steps 6-10
       // mark rooms async. Record: {recordings: [{x,y,last,color,size}]},
-      // keyed by room code; never carries the word (doc 01 §4.5).
+      // keyed by `code + ':rec'` (step 8a — the BARE code is reserved for
+      // async state in step 8b); never carries the word (doc 01 §4.5).
       if (entry.code != null && asyncRooms.has(entry.code)) {
         const store = getStore()
-        const record = store.get(entry.code) ?? { recordings: [] }
+        const recKey = entry.code + ':rec'
+        const record = store.get(recKey) ?? { recordings: [] }
         if (!Array.isArray(record.recordings)) record.recordings = []
         record.recordings.push({ x, y, last: last ?? null, color, size })
-        store.set(entry.code, record) // get→modify→set (idle TTL refreshed)
+        store.set(recKey, record) // get→modify→set (idle TTL refreshed)
       }
     })
 
