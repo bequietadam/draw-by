@@ -79,8 +79,22 @@
 //     silently ignored. `sockets`/`profiles`/`games` stay keyed by socket.id
 //     for live relay; identity-based re-keying is later steps' work
 //     (doc 01 §1.2, §5.2-4).
+//
+// Async-play (PLAN-async-play step 5): recording tap on game:draw.
+//   - Minimal async marker: `asyncRooms` — a Set of room codes marked async
+//     (steps 6-10 mark rooms; EMPTY today, so the tap is INERT for sync
+//     rooms and the live relay path is byte-for-byte unchanged).
+//   - Games entries carry `code` (the room code, from the joiner's validated
+//     `room:join` payload) so a marked room's record can be keyed by code;
+//     quick-match games have no code (null) and cannot be marked yet.
+//   - The tap runs AFTER the `game:stroke` broadcast and only past all
+//     in-round fences (waitingForNext / phase / drawer / payload
+//     validation), appending `{x,y,last,color,size}` to the room's
+//     `{recordings: [...]}` record via getStore() (doc 01 §2.1/§2.5).
+//     Recordings never carry the word (doc 01 §4.5).
 
 import { RULES, applyGuess } from './rules.js'
+import { getStore } from './roomStore.js'
 import { COUNTRIES } from '../shared/countries.js'
 import { GameRoom } from './game.js'
 import * as pairing from './pairing.js'
@@ -165,11 +179,15 @@ export function register(io, { now } = {}) {
 
   // Step 7b state: live sockets, stored profiles, and running games.
   // `games` maps BOTH players' socket ids to the SAME entry
-  // ({room, players: [socketId, socketId]}) so either side can look up their
-  // game and validate drawer/guesser identity.
+  // ({room, players: [socketId, socketId], code}) so either side can look up
+  // their game and validate drawer/guesser identity.
   const sockets = new Map() // socket.id -> socket
   const profiles = new Map() // socket.id -> {username, countryCode, flag, flagUrl, deviceId}
-  const games = new Map() // socket.id -> {room, players}
+  const games = new Map() // socket.id -> {room, players, code}
+  // Async-play step 5: minimal async marker — Set of room codes marked async
+  // (PLAN-async-play steps 6-10 mark rooms; empty today, so the recording
+  // tap in `game:draw` is INERT for sync rooms — doc 01 §2.1/§2.5).
+  const asyncRooms = new Set()
   // Async-play step 3: persistent device identity (doc 01 §1.2, §5.2-4).
   // `player:identify` typically arrives BEFORE profile:set, so the deviceId
   // is held here keyed by socket.id and merged into the profile entry on set.
@@ -223,12 +241,14 @@ export function register(io, { now } = {}) {
 
   // Create a game for a freshly paired pair. `paired` goes out FIRST (so the
   // clients know their seats before GameRoom's constructor fires turn:start).
-  const startGame = (idA, idB) => {
+  // `code` is the room code when the game came from a room (null for
+  // quick-match) — async-play step 5: it keys the room's async record.
+  const startGame = (idA, idB, code = null) => {
     if (!sockets.get(idA) || !sockets.get(idB)) return
     if (!profiles.has(idA) || !profiles.has(idB)) return
     sendPaired(idA, idB)
     sendPaired(idB, idA)
-    const entry = { room: null, players: [idA, idB] }
+    const entry = { room: null, players: [idA, idB], code }
     games.set(idA, entry)
     games.set(idB, entry)
     // Round-end wait auto-advance delay (ms): env-overridable so smoke.mjs can
@@ -339,7 +359,9 @@ export function register(io, { now } = {}) {
     socket.on('room:join', (payload = {}) => {
       if (!profiles.has(socket.id)) return
       const res = pairing.joinRoom(socket.id, payload?.code)
-      if (res) startGame(res.host, res.guest)
+      // A truthy res means the joiner's code matched a real room, so it is
+      // safe to carry it onto the entry (async-play step 5 record key).
+      if (res) startGame(res.host, res.guest, typeof payload.code === 'string' ? payload.code : null)
     })
 
     // ---- Step 7b: in-game relay ----
@@ -362,6 +384,20 @@ export function register(io, { now } = {}) {
         size,
         from: socket.id,
       })
+      // Async-play step 5: recording tap (doc 01 §2.1/§2.5). Runs AFTER the
+      // broadcast — the live relay path is unchanged — and only here, past
+      // every in-round fence above (waitingForNext / phase / drawer /
+      // payload validation), so only valid in-round segments are recorded.
+      // INERT for sync rooms today: `asyncRooms` is empty until steps 6-10
+      // mark rooms async. Record: {recordings: [{x,y,last,color,size}]},
+      // keyed by room code; never carries the word (doc 01 §4.5).
+      if (entry.code != null && asyncRooms.has(entry.code)) {
+        const store = getStore()
+        const record = store.get(entry.code) ?? { recordings: [] }
+        if (!Array.isArray(record.recordings)) record.recordings = []
+        record.recordings.push({ x, y, last: last ?? null, color, size })
+        store.set(entry.code, record) // get→modify→set (idle TTL refreshed)
+      }
     })
 
     socket.on('game:guess', (payload = {}) => {
