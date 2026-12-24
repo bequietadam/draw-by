@@ -111,9 +111,25 @@
 //     player is marked offline (socket out of live presence) and the round
 //     resumes via fetch-on-connect (step 10) + the store sweeper; sync games
 //     abort exactly as before (doc 01 §5.2-2/§5.2-3).
+//
+// Async-play (PLAN-async-play step 9): game:submit + async recording.
+//   - `game:submit` (early "send it") applies to ASYNC games only (entry.code
+//     set + asyncRooms-marked + no GameRoom): the active drawer seals via
+//     asyncRound.submitTurn — idempotent, only the drawing phase seals — the
+//     record is persisted under the bare code, and the guesser (if online)
+//     gets a word-free `room:updated` (word is revealed only at resolution —
+//     the turn:end discipline). No timers: the guessing-window deadline comes
+//     from asyncRound (ASYNC_GUESS_WINDOW_MS); the sweeper auto-resolves
+//     expiry. Sync games are untouched (unlimited giveup stays in
+//     game:giveup — game:submit returns early for them).
+//   - Carry-forward (8b flag): the `game:draw` fence `if (!entry?.room ...)`
+//     rejected async entries (entry.room === null), leaving `:rec` empty.
+//     Async-marked games now record segments under `code + ':rec'` exactly
+//     like sync rooms do (recordAsyncSegment, fenced to valid in-round
+//     drawing); the sync path is byte-for-byte unchanged.
 
 import { RULES, applyGuess, createGame } from './rules.js'
-import { startAsyncTurn } from './asyncRound.js'
+import { startAsyncTurn, submitTurn, guesserView } from './asyncRound.js'
 import { getStore } from './roomStore.js'
 import { COUNTRIES } from '../shared/countries.js'
 import { GameRoom } from './game.js'
@@ -209,6 +225,35 @@ export function ensureAsyncCode(entry) {
   } while (taken.has(code))
   entry.code = code
   return code
+}
+
+/**
+ * Async-play step 9 (carry-forward from 8b): record a validated stroke for an
+ * async game under `code + ':rec'` — the same record shape as the sync tap
+ * ({recordings: [{x,y,last,color,size}]}; never carries the word, doc 01
+ * §4.5). Fenced like the sync path: async record present, game playing,
+ * drawing sub-phase (not yet sealed/guessed), sender is the current drawer
+ * (per the async record's state.drawer), wall-clock drawing deadline not
+ * expired, payload valid. Returns true when the segment was recorded.
+ */
+export function recordAsyncSegment(entry, socketId, payload) {
+  if (!entry || entry.code == null) return false
+  const store = getStore()
+  const record = store.get(entry.code)
+  if (!record?.state || record.state.phase !== 'playing') return false // ended/invalid
+  if (record.subPhase !== 'drawing') return false // sealed or resolved: no strokes
+  if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return false // expired
+  if (entry.players[record.state.drawer] !== socketId) return false // drawer only
+  const { x, y, last, color, size } = payload ?? {}
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false
+  if (last != null && (!Number.isFinite(last.x) || !Number.isFinite(last.y))) return false
+  if (typeof color !== 'string' || !Number.isFinite(size)) return false
+  const recKey = entry.code + ':rec'
+  const rec = store.get(recKey) ?? { recordings: [] }
+  if (!Array.isArray(rec.recordings)) rec.recordings = []
+  rec.recordings.push({ x, y, last: last ?? null, color, size })
+  store.set(recKey, rec) // get→modify→set (idle TTL refreshed)
+  return true
 }
 
 /**
@@ -442,7 +487,17 @@ export function register(io, { now } = {}) {
     // ---- Step 7b: in-game relay ----
     socket.on('game:draw', (payload = {}) => {
       const entry = games.get(socket.id)
-      if (!entry?.room || entry.room.aborted) return
+      if (!entry) return
+      // Async-play step 9 (carry-forward from 8b): async entries have no
+      // GameRoom (entry.room === null) — the old `!entry?.room` fence
+      // rejected them, leaving `:rec` empty. Async-marked games record
+      // segments under `code + ':rec'` exactly like the sync tap does.
+      if (entry.code != null && asyncRooms.has(entry.code)) {
+        recordAsyncSegment(entry, socket.id, payload)
+        return
+      }
+      // Sync fence — verbatim from before step 9.
+      if (!entry.room || entry.room.aborted) return
       const room = entry.room
       if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
@@ -510,6 +565,42 @@ export function register(io, { now } = {}) {
       if (entry.players[room.state.drawer] !== socket.id) return // drawer only
       if (room.timerSeconds !== null) return // unlimited games only
       room.giveUp() // reveals the word via turn:end (GameRoom handles it)
+    })
+
+    // ---- Async-play step 9: game:submit (doc 01 §4.1, §4.2 unlimited) ----
+    // Early "send it" for ASYNC games ONLY (entry.code set + asyncRooms-marked
+    // + no GameRoom). Sync games keep today's behavior — game:submit returns
+    // early for them (unlimited giveup stays in game:giveup).
+    socket.on('game:submit', () => {
+      const entry = games.get(socket.id)
+      if (!entry) return
+      // Async entries only: anything else (sync room / quick-match / ended)
+      // is ignored — sync behavior is untouched.
+      if (entry.code == null || !asyncRooms.has(entry.code) || entry.room != null) return
+      const store = getStore()
+      const record = store.get(entry.code)
+      // Authorization: the async record must be a live, playing game, and the
+      // sender must be the CURRENT drawer (record state.drawer vs. the games
+      // entry's players).
+      if (!record?.state || record.state.phase !== 'playing') return
+      if (record.subPhase !== 'drawing') return // already sealed — idempotent no-op
+      if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; sweeper resolves
+      if (entry.players[record.state.drawer] !== socket.id) return // drawer only
+      // Seal via asyncRound (idempotent: only the drawing phase seals; the
+      // subPhase check above keeps a double submit a true no-op). Timed mode:
+      // the turn moves to guessing with the ASYNC_GUESS_WINDOW_MS deadline
+      // (rules.js scores a correct guess by remaining seconds); unlimited:
+      // state.deadline stays null -> 0 points. No timers are scheduled — the
+      // store sweeper auto-resolves expiry (assumption 7a: no auto-advance).
+      const next = submitTurn(record)
+      store.set(entry.code, next) // persist the sealed record (bare code)
+      // Tell the guesser (if online) that drawing is sealed — word-free,
+      // mirroring the turn:end discipline (the word is revealed only at
+      // resolution). Payload = guesserView: round/wordLength/score/endsAt.
+      sockets.get(entry.players[next.state.guesser])?.emit('room:updated', {
+        phase: 'guessing',
+        ...guesserView(next),
+      })
     })
 
     // ---- Round-flow (PLAN-round-flow step 2) ----
