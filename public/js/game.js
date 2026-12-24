@@ -16,6 +16,11 @@
 // the generic correct:false echo, no dedicated feedback). Async rounds NEVER emit
 // `turn:end` — resolution arrives as targeted `turn:start` copies / `game:end`
 // (server notify seam), which the existing handlers below already cover.
+// Step 11c (out-of-plan): the async DRAWER can seal their drawing early — a
+// "Submit drawing" button (created in code; index.html is out of scope) emits
+// the EXISTING `game:submit` wire event (no payload; server guards async entry
+// + subPhase 'drawing' + current-drawer auth). Gated to role 'drawer' +
+// asyncPhase 'drawing' — sync games keep asyncPhase null and never see it.
 //
 // Contract payloads (Cross-step notes):
 //   turn:start  {role, round, turns, wordLength, endsAt}   endsAt: null = unlimited
@@ -229,6 +234,41 @@ export function initGame(net, { onGameEnd } = {}) {
     guessInput?.focus();
   });
 
+  // --- async "Submit drawing" button (step 11c) ------------------------------
+  // Early "send it" for the ASYNC drawer: click → `game:submit` (no payload —
+  // the server handler takes none; it guards async entry + record subPhase
+  // 'drawing' + current-drawer auth, so guessers/timed-out/double submits are
+  // server-side no-ops). Shown ONLY to the async drawer while their drawing
+  // phase is active (role==='drawer' && asyncPhase==='drawing'); sync games
+  // keep asyncPhase===null, so the button never appears there. Post-submit:
+  // optimistic hide (the seal's room:updated targets the GUESSER — the next
+  // targeted turn:start / room:snapshot re-syncs). index.html is outside this
+  // step's write scope, so the button is created here when the page doesn't
+  // already provide one (text/DOM only — no assets).
+  let submitBtn = $('submit-drawing-btn');
+  if (!submitBtn) {
+    submitBtn = document.createElement('button');
+    submitBtn.id = 'submit-drawing-btn';
+    submitBtn.type = 'button';
+    submitBtn.textContent = 'Submit drawing';
+    const anchor = giveupBtn ?? guessForm ?? roundBanner;
+    if (anchor?.parentElement) anchor.parentElement.insertBefore(submitBtn, anchor);
+    else document.body?.appendChild(submitBtn);
+  }
+  submitBtn.hidden = true;
+
+  function syncSubmitBtn() {
+    const show = role === 'drawer' && asyncPhase === 'drawing';
+    submitBtn.hidden = !show;
+  }
+
+  submitBtn.addEventListener('click', () => {
+    if (submitBtn.hidden) return; // state guard (mirrors syncSubmitBtn)
+    if (role !== 'drawer' || asyncPhase !== 'drawing') return; // belt-and-braces
+    net.emit('game:submit'); // no payload — server handler takes no arguments
+    submitBtn.hidden = true; // optimistic — next turn:start/snapshot re-syncs
+  });
+
   function syncGuessGate() {
     // Button-first (D-4): the guess input is disabled during a sealed-but-not-
     // started async round. Sync games + the async drawing phase stay untouched.
@@ -241,6 +281,7 @@ export function initGame(net, { onGameEnd } = {}) {
     guessStarted = false;
     asyncEndsAt = null;
     syncStartRoundBtn();
+    syncSubmitBtn(); // 11c: game over → submit button off
     syncGuessGate();
   }
 
@@ -287,6 +328,7 @@ export function initGame(net, { onGameEnd } = {}) {
       asyncEndsAt = null;
       syncStartRoundBtn();
       syncGuessGate();
+      syncSubmitBtn(); // 11c: new async drawing round → submit available again
     }
     // polish step 2 (user item 1): clear the previous round's winner marking
     // when a new round starts (ui.setPlayer reuses chips, never rebuilds them)
@@ -369,6 +411,7 @@ export function initGame(net, { onGameEnd } = {}) {
       }
     }
     syncStartRoundBtn();
+    syncSubmitBtn(); // 11c: async drawer resume → submit shown iff drawing phase
     syncGuessGate();
   });
 
@@ -399,6 +442,7 @@ export function initGame(net, { onGameEnd } = {}) {
       if (guessStarted) pushFeed('Round started — guess!');
     }
     syncStartRoundBtn();
+    syncSubmitBtn(); // 11c: no-op for guessers (role gate) — mirrors syncStartRoundBtn
     syncGuessGate();
   });
 
