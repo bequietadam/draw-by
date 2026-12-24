@@ -33,6 +33,8 @@ function getDeviceId() {
   return id;
 }
 
+export { getDeviceId };
+
 // Expose globally — plain script syntax so the file parses under any
 // package.json module type (node --check must pass regardless).
 if (typeof window !== 'undefined') {

@@ -5,9 +5,11 @@
 //   inbound:  paired, room:created, turn:start, game:stroke, game:guess,
 //             turn:end, game:end, timer:error, profile:error
 //   outbound: profile:set, match:quick, room:create, room:join, game:draw,
-//             game:guess, timer:set, game:giveup
+//             game:guess, timer:set, game:giveup, player:identify
 // The only listeners in this file are the socket.io lifecycle events required
 // by the step goal: connect / disconnect / connect_error.
+
+import { getDeviceId } from './device.js';
 
 export function createNet({ onStatus } = {}) {
   if (typeof io !== 'function') {
@@ -20,7 +22,12 @@ export function createNet({ onStatus } = {}) {
     if (typeof onStatus === 'function') onStatus(state, detail);
   };
 
-  socket.on('connect', () => notify('connected'));
+  socket.on('connect', () => {
+    // PLAN step 2: identify this connection exactly once, right after connect
+    // (the handler fires per connection, including reconnects — not per message).
+    socket.emit('player:identify', { deviceId: getDeviceId() });
+    notify('connected');
+  });
   socket.on('disconnect', (reason) => notify('disconnected', reason));
   socket.on('connect_error', (err) => {
     notify('error', (err && err.message) || String(err));
