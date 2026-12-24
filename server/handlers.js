@@ -173,9 +173,22 @@
 //   - opponentOnline: the opponent's games-entry socket is live, or a live
 //     socket carries the opponent's deviceId (opponent reconnected under a
 //     new socket id).
+//
+// Async-play (PLAN-async-play step 11a-i): async guess routing (doc 01 §4.2).
+//   - `game:guess` gains an async branch (ASYNC games ONLY — entry.code set +
+//     asyncRooms-marked + entry.room === null, mirroring game:submit's gate):
+//     the guesser's normalized text goes through asyncRound.guessTurn (rules.js
+//     applyGuess + endTurn scoring; wrong guesses are no-ops), the resolved
+//     record is persisted under the BARE code, and the `game:guess
+//     {username, text, correct}` relay mirrors the sync path. On a correct
+//     guess: `game:end` when the game is over, otherwise targeted `turn:start`
+//     copies (drawer carries the word, guesser never does — turn:start
+//     discipline). No timers: expiry stays with the store sweeper (assumption
+//     7a). Routing only — guesser `:rec` segment delivery is step 11a-ii;
+//     the sync guess path below is byte-for-byte unchanged.
 
 import { RULES, applyGuess, createGame } from './rules.js'
-import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines } from './asyncRound.js'
+import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn } from './asyncRound.js'
 import { getStore } from './roomStore.js'
 import { COUNTRIES } from '../shared/countries.js'
 import { GameRoom } from './game.js'
@@ -686,6 +699,76 @@ export function register(io, { now } = {}) {
 
     socket.on('game:guess', (payload = {}) => {
       const entry = games.get(socket.id)
+      // Async-play step 11a-i: async guess routing (doc 01 §4.2) — ASYNC
+      // games ONLY (entry.code set + asyncRooms-marked + no GameRoom): the
+      // guesser's normalized text goes through asyncRound.guessTurn (rules.js
+      // applyGuess + endTurn scoring; wrong guesses are no-ops), the resolved
+      // record is persisted under the BARE code, and the relay/resolution
+      // notifications mirror the sync path. Routing only — guesser `:rec`
+      // segment delivery is step 11a-ii. Sync entries fall through to the
+      // verbatim fence below (async entries carry entry.room === null, so the
+      // fence never accepts them).
+      if (entry && entry.code != null && asyncRooms.has(entry.code) && entry.room === null) {
+        const store = getStore()
+        const record = store.get(entry.code)
+        // Authorization: live playing record + the sender is the CURRENT
+        // guesser (mirrors game:submit's drawer check). The word check lives
+        // in rules.js applyGuess — the guesser never sees the word
+        // (doc 01 §4.5 word secrecy).
+        if (!record?.state || record.state.phase !== 'playing') return
+        if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; sweeper resolves
+        if (entry.players[record.state.guesser] !== socket.id) return // guesser only
+        // Normalize exactly like the sync path (trim -> lowercase -> strip
+        // non-letters); applyGuess normalizes again (idempotent).
+        const text =
+          typeof payload?.text === 'string'
+            ? payload.text.trim().toLowerCase().replace(/[^a-z]/g, '')
+            : ''
+        if (!text) return
+        const before = record.state
+        const next = guessTurn(record, text)
+        const after = next.state
+        // Same correctness criterion as the sync path: a correct guess
+        // advances the round (or ends the game); a wrong guess is a no-op.
+        const correct = after.round !== before.round || after.phase !== before.phase
+        store.set(entry.code, next) // persist the advanced record (bare code)
+        const username = profiles.get(socket.id)?.username ?? ''
+        broadcast(entry, 'game:guess', { username, text, correct })
+        if (correct) {
+          // Correct guess — notify (word-free guesser views; drawer copies
+          // may carry the word — turn:start discipline).
+          if (after.phase !== 'playing') {
+            // Game over: minimal final-state broadcast (async game:end has
+            // no GameRoom payload precedent yet).
+            broadcast(entry, 'game:end', {
+              score: [...after.score],
+              round: after.round,
+              turns: after.totalTurns,
+            })
+          } else {
+            // New turn: targeted turn:start copies mirroring startGame's
+            // async branch (drawer carries the word, guesser never does);
+            // endsAt is the wall-clock deadline — nothing is scheduled
+            // (assumption 7a: no auto-advance).
+            const base = {
+              round: after.round,
+              turns: after.totalTurns,
+              wordLength: after.wordLength,
+              endsAt: after.deadline,
+            }
+            sockets.get(entry.players[after.drawer])?.emit('turn:start', {
+              ...base,
+              role: 'drawer',
+              word: after.word,
+            })
+            sockets.get(entry.players[after.guesser])?.emit('turn:start', {
+              ...base,
+              role: 'guesser',
+            })
+          }
+        }
+        return
+      }
       if (!entry?.room || entry.room.aborted) return
       const room = entry.room
       if (room.waitingForNext) return // round-end wait: ignore in-game relays
