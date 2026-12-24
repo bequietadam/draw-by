@@ -3,6 +3,20 @@
 // on turn:end, won/lost round banner, canvas wipe on the next turn:start, and
 // the round:next vote button.
 //
+// Async-play (PLAN step 11b + owner decision D-4): `room:snapshot` (async/converted
+// games ONLY — live sync games get none) replays the stored current-round `segments`
+// through the SAME renderStroke renderer (pixel-identical, no second renderer): the
+// guesser watches the drawing, the offline drawer resumes mid-round and continues.
+// D-4: ONE timerSeconds per round covers drawing AND guessing — the guess timer
+// starts when the guesser clicks "Start round" (`game:startRound`, client→server;
+// server guards subPhase==='guessing' + guesser auth). The button shows only for a
+// sealed, not-yet-started round (!guessStarted && endsAt === null); the countdown
+// runs from `endsAt` (wall-clock epoch ms) on room:updated/room:snapshot; the guess
+// input is gated until the round started (button-first — pre-start guesses get only
+// the generic correct:false echo, no dedicated feedback). Async rounds NEVER emit
+// `turn:end` — resolution arrives as targeted `turn:start` copies / `game:end`
+// (server notify seam), which the existing handlers below already cover.
+//
 // Contract payloads (Cross-step notes):
 //   turn:start  {role, round, turns, wordLength, endsAt}   endsAt: null = unlimited
 //   game:stroke {x, y, last, color, size, from}
@@ -47,6 +61,13 @@ export function initGame(net, { onGameEnd } = {}) {
   let turnEndsAt = null;    // ms epoch, null = unlimited
   let turnStartedAt = 0;    // client receive time, for the fraction denominator
   let currentWord = null;   // drawer's word for the current turn (screenshot hook)
+
+  // --- async-play (step 11b / D-4) state -----------------------------------
+  let asyncPhase = null;    // async record subPhase: 'drawing'|'guessing'|'done'
+                            // (null = sync game / no async state yet)
+  let guessStarted = false; // D-4: the guesser has started the guess timer
+  let asyncEndsAt = null;   // async deadline (epoch ms | null) — snapshot's
+                            // `deadline` / room:updated's `endsAt`
 
   // --- coordinate mapping: CSS-scaled canvas → 800×600 space ------------
   function toCanvasCoords(e) {
@@ -109,9 +130,28 @@ export function initGame(net, { onGameEnd } = {}) {
     ctx.stroke();
   }
 
+  // --- async replay (step 11b): stored segments → the SAME renderStroke -----
+  // Stored segments are {x, y, last, color, size} — shape-compatible with the
+  // live game:stroke payload, so replay is pixel-identical (no second renderer).
+  // Server-side, `:rec` is truncated at round RESOLUTION, so a delivered segment
+  // list covers the CURRENT round only — replay all of it after a clearRect wipe.
+  function replaySegments(segments) {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const seg of Array.isArray(segments) ? segments : []) {
+      if (!seg || typeof seg.x !== 'number' || typeof seg.y !== 'number') continue;
+      renderStroke(seg);
+    }
+  }
+
   // --- outbound guesses (normalized before send) --------------------------
   guessForm?.addEventListener('submit', (e) => {
     e.preventDefault();
+    // D-4 button-first: during a sealed-but-not-started async round the guess
+    // input is disabled (syncGuessGate) — this guard is the belt-and-braces
+    // second lock (the server rejects pre-start guesses with a plain
+    // correct:false echo; v1 has no dedicated pre-start feedback).
+    if (asyncPhase === 'guessing' && !guessStarted) return;
     const text = (guessInput?.value ?? '').trim().toLowerCase();
     if (!text) return;
     net.emit('game:guess', { text });
@@ -156,6 +196,54 @@ export function initGame(net, { onGameEnd } = {}) {
     giveupBtn.hidden = true;
   });
 
+  // --- async "Start round" button (step 11b / D-4) ---------------------------
+  // The guesser starts the guess timer — ONE timerSeconds per round covers
+  // drawing AND guessing: click → `game:startRound` (no payload; the server
+  // guards subPhase==='guessing' + guesser auth) → room:updated {guessStarted,
+  // endsAt} drives the countdown + button + gate. Shown ONLY for a sealed,
+  // not-yet-started async guessing round (!guessStarted && endsAt === null).
+  // index.html is outside this step's write scope, so the button is created
+  // here when the page doesn't already provide one (text/DOM only — no assets).
+  let startRoundBtn = $('start-round-btn');
+  if (!startRoundBtn) {
+    startRoundBtn = document.createElement('button');
+    startRoundBtn.id = 'start-round-btn';
+    startRoundBtn.type = 'button';
+    startRoundBtn.textContent = 'Start round';
+    const anchor = guessForm ?? roundBanner;
+    if (anchor?.parentElement) anchor.parentElement.insertBefore(startRoundBtn, anchor);
+    else document.body?.appendChild(startRoundBtn);
+  }
+  startRoundBtn.hidden = true;
+
+  function syncStartRoundBtn() {
+    const show = role === 'guesser' && asyncPhase === 'guessing'
+      && !guessStarted && asyncEndsAt === null;
+    startRoundBtn.hidden = !show;
+  }
+
+  startRoundBtn.addEventListener('click', () => {
+    if (startRoundBtn.hidden) return; // state guard (mirrors syncStartRoundBtn)
+    net.emit('game:startRound'); // no payload per contract
+    startRoundBtn.hidden = true; // optimistic — room:updated re-syncs
+    guessInput?.focus();
+  });
+
+  function syncGuessGate() {
+    // Button-first (D-4): the guess input is disabled during a sealed-but-not-
+    // started async round. Sync games + the async drawing phase stay untouched.
+    const blocked = asyncPhase === 'guessing' && !guessStarted;
+    if (guessInput) guessInput.disabled = blocked;
+  }
+
+  function resetAsyncState() {
+    asyncPhase = null;
+    guessStarted = false;
+    asyncEndsAt = null;
+    syncStartRoundBtn();
+    syncGuessGate();
+  }
+
   // --- round banner + next-round vote (round-flow step 4) -------------------
   function hideRoundBanner() {
     if (roundBanner) roundBanner.hidden = true;
@@ -190,6 +278,16 @@ export function initGame(net, { onGameEnd } = {}) {
   // --- server events -------------------------------------------------------
   net.on('turn:start', (payload = {}) => {
     hideRoundBanner();
+    // Async-play step 11b: a new round supersedes any sealed/waiting guessing
+    // state — async rounds resolve via targeted turn:start copies (they never
+    // emit turn:end). Sync games (asyncPhase === null) are untouched.
+    if (asyncPhase !== null) {
+      asyncPhase = 'drawing';
+      guessStarted = false;
+      asyncEndsAt = null;
+      syncStartRoundBtn();
+      syncGuessGate();
+    }
     // polish step 2 (user item 1): clear the previous round's winner marking
     // when a new round starts (ui.setPlayer reuses chips, never rebuilds them)
     setChipWinner(null);
@@ -224,6 +322,84 @@ export function initGame(net, { onGameEnd } = {}) {
   net.on('game:guess', (payload = {}) => {
     const mark = payload.correct ? ' ✅' : '';
     pushFeed(`${payload.username ?? '?'}: ${payload.text ?? ''}${mark}`);
+  });
+
+  // ---- async-play step 11b: room:snapshot (async/converted games ONLY) -----
+  // Live sync games never get a snapshot. Replays the stored current-round
+  // `segments` through renderStroke (guesser watches; offline drawer resumes
+  // mid-draw and continues), restores role/round/word (drawer-only), and arms
+  // the D-4 Start Round button + guess gate. Field names: the snapshot carries
+  // `deadline` while room:updated carries guesserView's `endsAt` — accept both;
+  // `guessStarted` is absent on snapshots (treated as false). Word secrecy
+  // (doc 01 §4.5): the word is NEVER read on the guesser path.
+  net.on('room:snapshot', (payload = {}) => {
+    if (!payload || payload.mode !== 'async') return; // safety: async records only
+    asyncPhase = typeof payload.phase === 'string' ? payload.phase : null;
+    guessStarted = payload.guessStarted === true;
+    asyncEndsAt = typeof payload.endsAt === 'number' ? payload.endsAt
+      : (typeof payload.deadline === 'number' ? payload.deadline : null);
+    if (payload.role === 'drawer' || payload.role === 'guesser') role = payload.role;
+    setRound(payload.round ?? 1);
+    setRole(role);
+    currentWord = role === 'drawer' && typeof payload.word === 'string'
+      ? payload.word
+      : null;
+    if (role === 'drawer' && currentWord && roleBadge) {
+      roleBadge.textContent = `Draw: ${currentWord}`;
+    }
+    // Replay the stored recording through the LIVE renderer (pixel-identical).
+    if (Array.isArray(payload.segments)) replaySegments(payload.segments);
+    if (asyncPhase === 'drawing') {
+      // Drawer resume: continue drawing under the preserved wall-clock deadline
+      // (null = unlimited → no countdown, give-up available).
+      if (typeof asyncEndsAt === 'number') startCountdown(asyncEndsAt);
+      else { stopCountdown(); turnEndsAt = null; setTimer(null); }
+      syncGiveup();
+      if (role === 'guesser') pushFeed('Drawing in progress — watch the canvas.');
+    } else if (asyncPhase === 'guessing') {
+      // "Your turn — watch and guess" + the D-4 gate/button. The countdown runs
+      // only once the guess timer started (endsAt non-null ⇒ started + timed).
+      pushFeed('Your turn — watch and guess.');
+      if (guessStarted && typeof asyncEndsAt === 'number') {
+        startCountdown(asyncEndsAt);
+        const left = Math.max(0, Math.ceil((asyncEndsAt - Date.now()) / 1000));
+        pushFeed(`Guess time: ${left}s.`);
+      } else {
+        stopCountdown(); turnEndsAt = null; setTimer(null);
+      }
+    }
+    syncStartRoundBtn();
+    syncGuessGate();
+  });
+
+  // ---- async-play step 11b: room:updated (guesser-only async notifies) -----
+  // Two shapes (handlers.js): seal → {phase:'guessing', ...guesserView,
+  // segments}; startRound → guesserView {round, wordLength, score, endsAt,
+  // guessStarted} (no phase field). Drives the D-4 countdown + button + gate.
+  net.on('room:updated', (payload = {}) => {
+    if (!payload) return;
+    const isGuessNotify = payload.phase === 'guessing'
+      || typeof payload.guessStarted === 'boolean';
+    if (!isGuessNotify) return; // not an async guesser notify — ignore
+    if (typeof payload.phase === 'string') asyncPhase = payload.phase;
+    if (typeof payload.guessStarted === 'boolean') guessStarted = payload.guessStarted;
+    if ('endsAt' in payload) {
+      asyncEndsAt = typeof payload.endsAt === 'number' ? payload.endsAt : null;
+    }
+    if (typeof payload.round === 'number') setRound(payload.round);
+    // The seal carries the just-finalized recording — replay it (clears +
+    // redraws through renderStroke; identical to what an online guesser saw).
+    if (Array.isArray(payload.segments)) replaySegments(payload.segments);
+    if (asyncPhase === 'guessing') {
+      if (guessStarted && typeof asyncEndsAt === 'number') {
+        startCountdown(asyncEndsAt); // countdown driven by endsAt (D-4)
+      } else {
+        stopCountdown(); turnEndsAt = null; setTimer(null);
+      }
+      if (guessStarted) pushFeed('Round started — guess!');
+    }
+    syncStartRoundBtn();
+    syncGuessGate();
   });
 
   net.on('turn:end', (payload = {}) => {
@@ -298,6 +474,7 @@ export function initGame(net, { onGameEnd } = {}) {
     role = null;
     turnEndsAt = null;
     currentWord = null;
+    resetAsyncState(); // async-play 11b: clear snapshot/guess state (game over)
     if (giveupBtn) giveupBtn.hidden = true;
     // polish step 7 (assumption 4): NO hideRoundBanner() here — the final-score
     // banner set on the final turn:end stays visible until the user clicks Home.
