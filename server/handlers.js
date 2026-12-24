@@ -114,7 +114,9 @@
 //
 // Async-play (PLAN-async-play step 9): game:submit + async recording.
 //   - `game:submit` (early "send it") applies to ASYNC games only (entry.code
-//     set + asyncRooms-marked + no GameRoom): the active drawer seals via
+//     set + asyncRooms-marked — D-1 fix: no room-null check; asyncRooms
+//     membership is the authoritative async signal, see the gate comments):
+//     the active drawer seals via
 //     asyncRound.submitTurn — idempotent, only the drawing phase seals — the
 //     record is persisted under the bare code, and the guesser (if online)
 //     gets a word-free `room:updated` (word is revealed only at resolution —
@@ -176,7 +178,8 @@
 //
 // Async-play (PLAN-async-play step 11a-i): async guess routing (doc 01 §4.2).
 //   - `game:guess` gains an async branch (ASYNC games ONLY — entry.code set +
-//     asyncRooms-marked + entry.room === null, mirroring game:submit's gate):
+//     asyncRooms-marked, mirroring game:submit's gate; D-1 fix: no room-null
+//     check — asyncRooms membership is the authoritative async signal):
 //     the guesser's normalized text goes through asyncRound.guessTurn (rules.js
 //     applyGuess + endTurn scoring; wrong guesses are no-ops), the resolved
 //     record is persisted under the BARE code, and the `game:guess
@@ -700,15 +703,20 @@ export function register(io, { now } = {}) {
     socket.on('game:guess', (payload = {}) => {
       const entry = games.get(socket.id)
       // Async-play step 11a-i: async guess routing (doc 01 §4.2) — ASYNC
-      // games ONLY (entry.code set + asyncRooms-marked + no GameRoom): the
-      // guesser's normalized text goes through asyncRound.guessTurn (rules.js
-      // applyGuess + endTurn scoring; wrong guesses are no-ops), the resolved
-      // record is persisted under the BARE code, and the relay/resolution
-      // notifications mirror the sync path. Routing only — guesser `:rec`
-      // segment delivery is step 11a-ii. Sync entries fall through to the
-      // verbatim fence below (async entries carry entry.room === null, so the
-      // fence never accepts them).
-      if (entry && entry.code != null && asyncRooms.has(entry.code) && entry.room === null) {
+      // games ONLY (entry.code set + asyncRooms-marked; D-1 out-of-plan fix:
+      // the room-null check was dropped — asyncRooms membership is the
+      // authoritative async signal: asyncRooms.add runs only at async marking
+      // (startGame async branch, where entry.room is null anyway; 9b
+      // conversion, which KEEPS the aborted room on entry.room), and live
+      // sync games never join the Set — so converted games route here and no
+      // live sync game can). The guesser's normalized text goes through
+      // asyncRound.guessTurn (rules.js applyGuess + endTurn scoring; wrong
+      // guesses are no-ops), the resolved record is persisted under the BARE
+      // code, and the relay/resolution notifications mirror the sync path.
+      // Routing only — guesser `:rec` segment delivery is step 11a-ii. Sync
+      // entries fall through to the verbatim fence below (async entries are
+      // room-less or carry an ABORTED room, so the fence never accepts them).
+      if (entry && entry.code != null && asyncRooms.has(entry.code)) {
         const store = getStore()
         const record = store.get(entry.code)
         // Authorization: live playing record + the sender is the CURRENT
@@ -804,14 +812,18 @@ export function register(io, { now } = {}) {
 
     // ---- Async-play step 9: game:submit (doc 01 §4.1, §4.2 unlimited) ----
     // Early "send it" for ASYNC games ONLY (entry.code set + asyncRooms-marked
-    // + no GameRoom). Sync games keep today's behavior — game:submit returns
-    // early for them (unlimited giveup stays in game:giveup).
+    // — D-1 fix: no room-null check; asyncRooms membership is the authoritative
+    // async signal, see the game:guess gate comment). Sync games keep today's
+    // behavior — game:submit returns early for them (unlimited giveup stays in
+    // game:giveup).
     socket.on('game:submit', () => {
       const entry = games.get(socket.id)
       if (!entry) return
-      // Async entries only: anything else (sync room / quick-match / ended)
+      // Async entries only: asyncRooms membership is the authoritative async
+      // signal (D-1 fix — no room-null check; a converted game keeps its
+      // aborted room). Live sync games never join the Set, so anything else
       // is ignored — sync behavior is untouched.
-      if (entry.code == null || !asyncRooms.has(entry.code) || entry.room != null) return
+      if (entry.code == null || !asyncRooms.has(entry.code)) return
       const store = getStore()
       const record = store.get(entry.code)
       // Authorization: the async record must be a live, playing game, and the
