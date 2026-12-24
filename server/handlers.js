@@ -23,7 +23,8 @@
 // Step 7b (this file): full event wiring — profile / pairing / rooms / games.
 //   Inbound:  profile:set, match:quick, room:create, room:join, game:draw,
 //             game:guess, game:giveup, round:next, game:leave
-//             (plus 7a's timer:set).
+//             (plus 7a's timer:set, step 9's game:submit, step 16's
+//             game:startRound).
 //   Outbound: paired, room:created, turn:start, game:stroke, game:guess,
 //             turn:end, game:end, game:left (plus 7a's timer:error).
 //
@@ -120,9 +121,11 @@
 //     asyncRound.submitTurn — idempotent, only the drawing phase seals — the
 //     record is persisted under the bare code, and the guesser (if online)
 //     gets a word-free `room:updated` (word is revealed only at resolution —
-//     the turn:end discipline). No timers: the guessing-window deadline comes
-//     from asyncRound (ASYNC_GUESS_WINDOW_MS); the sweeper auto-resolves
-//     expiry. Sync games are untouched (unlimited giveup stays in
+//     the turn:end discipline). No timers (D-4): the sealed record WAITS in
+//     subPhase 'guessing' with endsAt null until the guesser starts the guess
+//     timer (game:startRound → asyncRound.startGuessTurn); the guess timer is
+//     the SAME timerSeconds; expiry = lose the round via the sweeper's
+//     auto-resolution. Sync games are untouched (unlimited giveup stays in
 //     game:giveup — game:submit returns early for them).
 //   - Carry-forward (8b flag): the `game:draw` fence `if (!entry?.room ...)`
 //     rejected async entries (entry.room === null), leaving `:rec` empty.
@@ -205,9 +208,36 @@
 //     recording is read from the `:rec` store record via the existing accessor
 //     pattern (recordAsyncSegment). Deadline-expiry (sweepDeadlines) has NO
 //     existing notify seam — expiry delivery remains deferred.
+//
+// Async-play (PLAN-async-play step 16, out-of-plan owner-approved D-2+D-4):
+// guesser "start round" + per-round `:rec` truncate.
+//   - NEW inbound event `game:startRound` (the guesser's "start round" action,
+//     D-4; client button + wire built in 11b): same relaxed async gate as
+//     game:guess (entry.code set + asyncRooms-marked — D-1 fix: no room-null
+//     check; converted games are the primary case), guesser auth
+//     (entry.players[record.state.guesser] === socket.id), record read from
+//     the BARE code key. startGuessTurn sets endsAt = timerSeconds (null =
+//     unlimited) + guessStarted = true; the record is persisted under the
+//     BARE code and the GUESSER ALONE gets `room:updated` carrying guesserView
+//     (endsAt + guessStarted drive the 11b countdown/button; the drawer is NOT
+//     notified — minimal). PRE-START GUESS HOLD (v1 = no dedicated feedback):
+//     a guess before the start is rejected by guessTurn (room unchanged),
+//     persisted harmlessly, and relays NO resolution — the 11a-i branch's
+//     correct-guess notification only fires on a round/phase change (the
+//     game:guess echo itself fires correct:false, exactly like any wrong
+//     guess); the 11b UI enforces button-first.
+//   - D-2 server side: `code + ':rec'` is truncated to {recordings: []} at
+//     round RESOLUTION — the drawing must be wiped before the next round
+//     (owner directive): (a) the correct-guess seam in game:guess (BEFORE the
+//     resolution notify), (b) the on-access sweepDeadlines seam (each resolved
+//     {code, room}; unresolved results keep the existing discard behavior).
+//     NOT at seal (game:submit) — the guesser must keep watching the current
+//     round's recording during the guessing phase. This supersedes the 11a-ii
+//     cumulative caveat above: after a resolution, `segments` covers only the
+//     current round's strokes.
 
 import { RULES, applyGuess, createGame } from './rules.js'
-import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn } from './asyncRound.js'
+import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn, startGuessTurn } from './asyncRound.js'
 import { getStore } from './roomStore.js'
 import { COUNTRIES } from '../shared/countries.js'
 import { GameRoom } from './game.js'
@@ -427,7 +457,15 @@ export function register(io, { now } = {}) {
     }
     if (!entry || entry.code == null || !asyncRooms.has(entry.code)) return
     const store = getStore()
-    sweepDeadlines(store) // resolve expired deadlines before snapshotting
+    // Async-play step 16 (D-2 server side): truncate each RESOLVED room's
+    // `:rec` so the next round's drawing starts clean (owner directive).
+    // sweepDeadlines returns only resolved records; records it skipped
+    // (unexpired etc.) keep the existing discard-if-unresolved behavior.
+    // Runs BEFORE the snapshot reads below, so a resolved round's stale
+    // strokes never leak into the resumed snapshot.
+    for (const { code: resolvedCode } of sweepDeadlines(store)) {
+      store.set(resolvedCode + ':rec', { recordings: [] })
+    }
     const record = store.get(entry.code)
     if (!record?.state) return // no async record (e.g. TTL-expired): nothing to resume
     const myIndex = entry.deviceIds.indexOf(deviceId)
@@ -766,6 +804,11 @@ export function register(io, { now } = {}) {
         const username = profiles.get(socket.id)?.username ?? ''
         broadcast(entry, 'game:guess', { username, text, correct })
         if (correct) {
+          // Async-play step 16 (D-2 server side): the turn resolved — wipe
+          // this round's recording (`:rec` → []) BEFORE the resolution
+          // notify, so the next round starts from a clean replay (owner
+          // directive). Same bare-code key convention as the async state.
+          store.set(entry.code + ':rec', { recordings: [] })
           // Correct guess — notify (word-free guesser views; drawer copies
           // may carry the word — turn:start discipline).
           if (after.phase !== 'playing') {
@@ -857,11 +900,14 @@ export function register(io, { now } = {}) {
       if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; sweeper resolves
       if (entry.players[record.state.drawer] !== socket.id) return // drawer only
       // Seal via asyncRound (idempotent: only the drawing phase seals; the
-      // subPhase check above keeps a double submit a true no-op). Timed mode:
-      // the turn moves to guessing with the ASYNC_GUESS_WINDOW_MS deadline
-      // (rules.js scores a correct guess by remaining seconds); unlimited:
-      // state.deadline stays null -> 0 points. No timers are scheduled — the
-      // store sweeper auto-resolves expiry (assumption 7a: no auto-advance).
+      // subPhase check above keeps a double submit a true no-op). D-4: the
+      // sealed record WAITS in subPhase 'guessing' with endsAt null (state.
+      // deadline null) until the guesser starts the guess timer
+      // (game:startRound → startGuessTurn); the guess timer is the SAME
+      // timerSeconds (rules.js scores a correct guess by remaining seconds);
+      // unlimited: state.deadline stays null -> 0 points. No timers are
+      // scheduled — guess-timer expiry = lose the round via the store
+      // sweeper's auto-resolution (assumption 7a: no auto-advance).
       const next = submitTurn(record)
       store.set(entry.code, next) // persist the sealed record (bare code)
       // Tell the guesser (if online) that drawing is sealed — word-free,
@@ -875,6 +921,40 @@ export function register(io, { now } = {}) {
         ...guesserView(next),
         segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
       })
+    })
+
+    // ---- Async-play step 16: game:startRound (D-4 — guesser starts the round) ----
+    // The guesser's "start round" action (client button + wire built in 11b):
+    // starts the guess timer for a sealed round. ASYNC games ONLY — same
+    // relaxed gate as game:guess (entry.code set + asyncRooms-marked; D-1 fix:
+    // no room-null check — converted games are the primary case). The sealed
+    // record waits with endsAt null until this fires; startGuessTurn sets
+    // endsAt = timerSeconds (null = unlimited) + guessStarted = true.
+    // Pre-start guesses are rejected by guessTurn (room unchanged — persisted
+    // harmlessly, NO resolution relay; v1 has no dedicated pre-start feedback
+    // — the 11b UI enforces button-first; see the step-16 header block).
+    socket.on('game:startRound', () => {
+      const entry = games.get(socket.id)
+      if (!entry) return
+      // Async entries only: asyncRooms membership is the authoritative async
+      // signal (D-1 fix — no room-null check; a converted game keeps its
+      // aborted room). Live sync games never join the Set.
+      if (entry.code == null || !asyncRooms.has(entry.code)) return
+      const store = getStore()
+      const record = store.get(entry.code) // BARE code key (':rec' = recordings)
+      // Authorization: live playing record + the sender is the CURRENT
+      // guesser (same pattern as the game:guess async branch).
+      if (!record?.state || record.state.phase !== 'playing') return
+      if (record.subPhase !== 'guessing') return // only a sealed, waiting round
+      if (entry.players[record.state.guesser] !== socket.id) return // guesser only
+      const next = startGuessTurn(record)
+      store.set(entry.code, next) // persist under the bare code
+      // Notify the GUESSER ONLY (minimal — the drawer doesn't need to know):
+      // guesserView carries endsAt + guessStarted (they drive the 11b
+      // countdown/button); word-free (doc 01 §4.5). The sender is verified to
+      // BE the guesser above, so this is a direct emit (no sockets.get
+      // lookup needed).
+      socket.emit('room:updated', guesserView(next))
     })
 
     // ---- Round-flow (PLAN-round-flow step 2) ----
