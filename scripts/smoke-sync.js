@@ -1,0 +1,456 @@
+// scripts/smoke-sync.js — PLAN-async-play step 13: sync fast-path preservation smoke.
+//
+// The async-play phase (steps 3-17) touched server code heavily, but sync play
+// must stay behavior-identical. This self-contained smoke spawns server/index.js
+// as its OWN child process (port 3000 hardcoded there; ROUND_ADVANCE_MS=200 via
+// env so the round-end advance is fast), runs two socket.io-client bots through
+// the full SYNC flow, and proves the async seams stayed gated:
+//
+//   - pairing succeeds (match:quick -> `paired` for both bots)
+//   - game starts: turn:start carries the word for the drawer ONLY
+//     (guesser copy has no `word` key and never contains the word string)
+//   - drawer strokes via game:draw relay as game:stroke to the guesser
+//   - wrong guess relays `game:guess {correct:false}` (no state change);
+//     a correct guess relays `correct:true` and scores remaining seconds —
+//     proven by the final `game:end {score,round,turns}` total (~N turns x
+//     timer seconds, guesses land within ~1s of each turn:start)
+//   - async-only events (room:snapshot, room:updated) NEVER fire, even when
+//     player:identify is re-sent mid-game (fetch-on-connect gate stays shut)
+//   - the game ends NATURALLY via game:end after all turns
+//
+// Prints SYNC-OK only when ALL assertions pass; exit 0 on success, non-zero +
+// reason on failure. Hard overall deadline + per-step timeouts + exit-hook
+// child kill: the script never hangs and never leaves an orphan server.
+//
+// Usage: node scripts/smoke-sync.js
+
+import { spawn } from 'node:child_process'
+import net from 'node:net'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const HOST = '127.0.0.1'
+const PORT = 3000 // server/index.js hardcodes this (locked, Cross-step notes)
+const TIMER_SECONDS = 30 // timer:set value -> timed game; correct guess scores remaining seconds
+const ROUND_ADVANCE_MS = '200' // handlers.js startGame env knob — fast round-end advance
+const COUNTRY_CODE = 'AD' // a valid entry of shared/countries.js COUNTRIES (required by profile:set)
+const OVERALL_DEADLINE_MS = 60_000 // hard guard: never hang
+const STEP_TIMEOUT_MS = 15_000 // per-event wait
+const SPAWN_WAIT_MS = 15_000 // server listen wait
+const MAX_TURNS = 64 // loop safety cap (well above any plausible totalTurns)
+
+const results = [] // {ok, label}
+const asyncLeaks = [] // 'botName:event' entries — must stay empty
+const bots = []
+let child = null
+let childOut = ''
+let overallTimer = null
+
+function check(label, cond, detail) {
+  const ok = !!cond
+  results.push({ ok, label })
+  console.log(`${ok ? '[PASS]' : '[FAIL]'} ${label}${ok || !detail ? '' : ` — ${detail}`}`)
+  return ok
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+class SmokeError extends Error {}
+
+function killChild() {
+  if (!child) return
+  try {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
+  } catch {
+    /* already dead */
+  }
+}
+
+function failNow(reason) {
+  console.error(`\nFAIL: ${reason}`)
+  if (childOut) {
+    console.error('--- server output (tail) ---')
+    console.error(childOut.slice(-2000))
+  }
+  killChild()
+  process.exit(1)
+}
+
+async function finish() {
+  for (const bot of bots) {
+    try {
+      bot.socket.close()
+    } catch {
+      /* ignore */
+    }
+  }
+  killChild()
+  await sleep(150) // let SIGTERM land before we exit
+}
+
+async function portInUse(port) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host: HOST, port })
+    const done = (v) => {
+      s.destroy()
+      resolve(v)
+    }
+    s.once('connect', () => done(true))
+    s.once('error', () => done(false))
+    s.setTimeout(800, () => {
+      s.destroy()
+      resolve(false)
+    })
+  })
+}
+
+// Wait for the first UNCONSUMED log entry matching `events` (string or array)
+// and optional predicate. Matched entries are marked consumed so each wire
+// event is handled exactly once. Returns {event, payload}.
+function waitFor(bot, events, pred, timeoutMs, label) {
+  const wanted = Array.isArray(events) ? events : [events]
+  return new Promise((resolve, reject) => {
+    let done = false
+    const tryResolve = () => {
+      if (done) return
+      const hit = bot.log.find(
+        (e) => !e.consumed && wanted.includes(e.event) && (!pred || pred(e.payload))
+      )
+      if (hit) {
+        done = true
+        hit.consumed = true
+        clearTimeout(timer)
+        bot.socket.off('any', onAny)
+        resolve(hit)
+      }
+    }
+    const onAny = () => tryResolve()
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      bot.socket.off('any', onAny)
+      const seen =
+        bot.log
+          .slice(-6)
+          .map((e) => e.event)
+          .join(',') || 'none'
+      reject(
+        new SmokeError(
+          `timeout waiting for ${wanted.join('|')} (${label || 'no label'}) on bot ${bot.name} after ${timeoutMs}ms; recent events: ${seen}`
+        )
+      )
+    }, timeoutMs)
+    bot.socket.on('any', onAny)
+    tryResolve()
+  })
+}
+
+async function connectBot(io, name, username) {
+  const socket = io(`http://${HOST}:${PORT}`, {
+    transports: ['websocket'],
+    reconnection: false,
+    forceNew: true,
+  })
+  const bot = { name, username, socket, log: [] }
+  bots.push(bot)
+  socket.on('any', (event, ...args) => {
+    bot.log.push({ event, payload: args[0], consumed: false })
+    // Async-only events: any sighting is a preservation failure (checked at end).
+    if (event === 'room:snapshot' || event === 'room:updated') {
+      asyncLeaks.push(`${name}:${event}`)
+    }
+  })
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new SmokeError(`bot ${name}: connect timeout`)), STEP_TIMEOUT_MS)
+    socket.once('connect', () => {
+      clearTimeout(t)
+      resolve()
+    })
+    socket.once('connect_error', (err) => {
+      clearTimeout(t)
+      reject(new SmokeError(`bot ${name}: connect_error ${err?.message ?? err}`))
+    })
+  })
+  return bot
+}
+
+async function main() {
+  overallTimer = setTimeout(
+    () => failNow(`overall deadline (${OVERALL_DEADLINE_MS}ms) exceeded`),
+    OVERALL_DEADLINE_MS
+  )
+
+  // 0. refuse to run if something already holds the port (orphan guard)
+  if (await portInUse(PORT)) failNow(`port ${PORT} already in use — refusing to run`)
+
+  // 1. spawn the server as our own child (killed on ALL exit paths)
+  child = spawn(process.execPath, [path.join('server', 'index.js')], {
+    cwd: ROOT,
+    env: { ...process.env, ROUND_ADVANCE_MS },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  child.stdout.on('data', (d) => {
+    childOut += d
+  })
+  child.stderr.on('data', (d) => {
+    childOut += d
+  })
+  let childDied = null
+  child.on('exit', (code, signal) => {
+    childDied = { code, signal }
+  })
+
+  // 2. wait for it to listen (TCP probe; index.js hardcodes port 3000)
+  const t0 = Date.now()
+  while (!(await portInUse(PORT))) {
+    if (childDied) {
+      failNow(`server exited early (code=${childDied.code}, signal=${childDied.signal})`)
+    }
+    if (Date.now() - t0 > SPAWN_WAIT_MS) {
+      failNow(`server did not listen on port ${PORT} within ${SPAWN_WAIT_MS}ms`)
+    }
+    await sleep(150)
+  }
+  console.log(`server listening on ${HOST}:${PORT} (child pid ${child.pid})`)
+
+  // 3. socket.io-client (CJS-friendly; dynamic import with default fallback)
+  const mod = await import('socket.io-client')
+  const io = mod.io ?? mod.default?.io
+  if (typeof io !== 'function') throw new SmokeError('socket.io-client: no io export found')
+
+  const A = await connectBot(io, 'A', 'SmokeA')
+  const B = await connectBot(io, 'B', 'SmokeB')
+
+  // 4. identify + timer preference + profile.
+  //    profile:set is REQUIRED before pairing (paired payload needs username+flag).
+  //    player:identify also feeds the fetch-on-connect snapshot lookup — the gate
+  //    that must stay shut for sync games (re-sent mid-game below as a probe).
+  for (const bot of [A, B]) {
+    bot.socket.emit('player:identify', { deviceId: `smoke-device-${bot.name}` })
+    bot.socket.emit('timer:set', { seconds: TIMER_SECONDS })
+    bot.socket.emit('profile:set', { username: bot.username, countryCode: COUNTRY_CODE })
+  }
+  await sleep(200)
+  for (const bot of [A, B]) {
+    const err = bot.log.find((e) => e.event === 'profile:error')
+    if (err) failNow(`bot ${bot.name}: profile:error ${JSON.stringify(err.payload)} (bad profile?)`)
+  }
+
+  // 5. quick-match pairing (A queued first -> deterministic players[0] seat)
+  A.socket.emit('match:quick')
+  await sleep(150)
+  B.socket.emit('match:quick')
+
+  const pairedA = (await waitFor(A, 'paired', null, STEP_TIMEOUT_MS, 'paired')).payload
+  const pairedB = (await waitFor(B, 'paired', null, STEP_TIMEOUT_MS, 'paired')).payload
+  check(
+    'pairing: A got `paired` (you=own id, opponent=SmokeB)',
+    pairedA?.you?.id === A.socket.id &&
+      pairedA?.you?.username === 'SmokeA' &&
+      pairedA?.opponent?.username === 'SmokeB'
+  )
+  check(
+    'pairing: B got `paired` (you=own id, opponent=SmokeA)',
+    pairedB?.you?.id === B.socket.id && pairedB?.opponent?.username === 'SmokeA'
+  )
+
+  // Async-gate probe: re-send identify mid-game — fetch-on-connect must NOT
+  // emit room:snapshot for a live sync game (asyncRooms gate stays shut).
+  A.socket.emit('player:identify', { deviceId: 'smoke-device-A' })
+  B.socket.emit('player:identify', { deviceId: 'smoke-device-B' })
+
+  // 6. play turns until the natural end (`game:end`). The script plays BOTH
+  //    seats: the word travels from the drawer's turn:start payload to the
+  //    guesser's guess — wire secrecy itself is asserted on every turn below.
+  let totalTurns = null
+  let turnsPlayed = 0
+  let word = null
+  let ended = null
+  while (turnsPlayed < MAX_TURNS) {
+    const tsA = (await waitFor(A, 'turn:start', null, STEP_TIMEOUT_MS, 'turn:start A')).payload
+    const tsB = (await waitFor(B, 'turn:start', null, STEP_TIMEOUT_MS, 'turn:start B')).payload
+    turnsPlayed += 1
+    const drawerBot = tsA?.role === 'drawer' ? A : B
+    const guesserBot = drawerBot === A ? B : A
+    const dTs = drawerBot === A ? tsA : tsB
+    const gTs = drawerBot === A ? tsB : tsA
+
+    check(
+      `turn ${turnsPlayed}: drawer got role=drawer WITH the word`,
+      typeof dTs?.word === 'string' && dTs.word.length > 0 && dTs.role === 'drawer',
+      JSON.stringify(dTs)?.slice(0, 120)
+    )
+    check(
+      `turn ${turnsPlayed}: guesser got role=guesser WITHOUT the word`,
+      gTs?.role === 'guesser' &&
+        !('word' in gTs) &&
+        !JSON.stringify(gTs).includes(JSON.stringify(dTs?.word ?? '')),
+      JSON.stringify(gTs)?.slice(0, 120)
+    )
+    if (totalTurns === null) {
+      totalTurns = dTs?.turns
+      if (!check('game meta: `turns` is a positive integer, consistent on both copies',
+        Number.isInteger(totalTurns) && totalTurns >= 1 && gTs?.turns === totalTurns,
+        `turns=${totalTurns}`)) {
+        failNow('bad totalTurns — cannot proceed')
+      }
+    } else {
+      check(
+        `turn ${turnsPlayed}: consistent \`turns\` across copies`,
+        dTs?.turns === totalTurns && gTs?.turns === totalTurns
+      )
+    }
+    check(
+      `turn ${turnsPlayed}: round matches play count`,
+      dTs?.round === turnsPlayed,
+      `round=${dTs?.round} expected=${turnsPlayed}`
+    )
+    const nowMs = Date.now()
+    check(
+      `turn ${turnsPlayed}: timed game (endsAt ~ now + ${TIMER_SECONDS}s)`,
+      typeof dTs?.endsAt === 'number' &&
+        dTs.endsAt > nowMs - 1000 &&
+        dTs.endsAt <= nowMs + (TIMER_SECONDS + 2) * 1000,
+      `endsAt=${dTs?.endsAt}`
+    )
+
+    word = dTs.word
+
+    // 6a. first turn: stroke relay proof (game:draw -> game:stroke)
+    if (turnsPlayed === 1) {
+      drawerBot.socket.emit('game:draw', { x: 0.25, y: 0.75, last: null, color: '#123456', size: 4 })
+      const s1 = await waitFor(
+        guesserBot,
+        'game:stroke',
+        (s) =>
+          s?.from === drawerBot.socket.id &&
+          s?.x === 0.25 &&
+          s?.y === 0.75 &&
+          s?.color === '#123456' &&
+          s?.size === 4 &&
+          s?.last === null,
+        STEP_TIMEOUT_MS,
+        'stroke relay 1'
+      )
+      check('stroke relay: guesser received drawer stroke 1 (from=drawer, fields intact)', !!s1)
+      drawerBot.socket.emit('game:draw', {
+        x: 0.5,
+        y: 0.5,
+        last: { x: 0.25, y: 0.75 },
+        color: '#abcdef',
+        size: 2,
+      })
+      const s2 = await waitFor(
+        guesserBot,
+        'game:stroke',
+        (s) => s?.from === drawerBot.socket.id && s?.last?.x === 0.25 && s?.last?.y === 0.75 && s?.color === '#abcdef',
+        STEP_TIMEOUT_MS,
+        'stroke relay 2'
+      )
+      check('stroke relay: guesser received stroke carrying last-point', !!s2)
+      const echo = await waitFor(
+        drawerBot,
+        'game:stroke',
+        (s) => s?.from === drawerBot.socket.id && s?.x === 0.25,
+        STEP_TIMEOUT_MS,
+        'stroke echo'
+      )
+      check('stroke relay: drawer also receives its own stroke broadcast', !!echo)
+    }
+
+    // 6b. wrong guess relays correct:false (no state change)
+    guesserBot.socket.emit('game:guess', { text: 'xxwrongguessyy' })
+    const wg = await waitFor(guesserBot, 'game:guess', (g) => g?.correct === false, STEP_TIMEOUT_MS, 'wrong guess')
+    check(
+      'guess relay: wrong guess broadcast correct:false with guesser username',
+      wg?.username === guesserBot.username && wg?.text === 'xxwrongguessyy',
+      JSON.stringify(wg)
+    )
+
+    // 6c. correct guess relays correct:true to BOTH players
+    const expectedText = word.trim().toLowerCase().replace(/[^a-z]/g, '')
+    guesserBot.socket.emit('game:guess', { text: word })
+    const cg = await waitFor(guesserBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'correct guess')
+    check(
+      'guess relay: correct guess broadcast correct:true + normalized text',
+      cg?.text === expectedText,
+      `expected=${expectedText} got=${JSON.stringify(cg)}`
+    )
+    const dg = await waitFor(drawerBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'correct guess (drawer view)')
+    check(
+      'guess relay: drawer receives the correct-guess broadcast too',
+      !!dg && dg.username === guesserBot.username
+    )
+
+    // 6d. after the guess: game:end (natural end) or the next turn:start
+    const either = await waitFor(A, ['game:end', 'turn:start'], null, STEP_TIMEOUT_MS, 'end-or-next')
+    if (either.event === 'game:end') {
+      ended = either.payload
+      break
+    }
+    either.consumed = false // leave it for the next iteration's turn:start waits
+  }
+  if (!ended) failNow(`never saw game:end after ${turnsPlayed} turns (totalTurns=${totalTurns})`)
+  check('natural end: game:end arrived after all turns', turnsPlayed === totalTurns, `played=${turnsPlayed} turns=${totalTurns}`)
+
+  // 7. game:end payload + the scoring proof: a correct guess scores the turn's
+  //    REMAINING seconds. Guesses land ~immediately after each turn:start, so
+  //    the total must sit in [24*N, 30*N] for TIMER_SECONDS=30 — this fails on
+  //    fixed-point scoring (e.g. 10/turn), zero scoring, or doubled scoring.
+  const score = ended?.score
+  check(
+    'game:end payload shape: {score:[n,n], round, turns}',
+    Array.isArray(score) &&
+      score.length === 2 &&
+      score.every((n) => Number.isFinite(n) && n >= 0) &&
+      ended.round === totalTurns &&
+      ended.turns === totalTurns,
+    JSON.stringify(ended)
+  )
+  const total = Array.isArray(score) ? score[0] + score[1] : 0
+  check(
+    `scoring: total ${total} matches remaining-seconds for ${totalTurns} turns of ${TIMER_SECONDS}s (band [${24 * totalTurns}, ${30 * totalTurns}])`,
+    total >= 24 * totalTurns && total <= 30 * totalTurns,
+    `score=${JSON.stringify(score)}`
+  )
+
+  // 8. the preservation proof: async-only events NEVER fired for sync bots
+  await sleep(300) // grace: let any stray async event land
+  check(
+    'async gate: room:snapshot / room:updated NEVER fired for sync bots',
+    asyncLeaks.length === 0,
+    asyncLeaks.join(', ')
+  )
+  check(
+    'sync hygiene: no timer:error / profile:error during the run',
+    ![...A.log, ...B.log].some((e) => e.event === 'timer:error' || e.event === 'profile:error')
+  )
+
+  clearTimeout(overallTimer)
+  const failed = results.filter((r) => !r.ok)
+  if (failed.length) {
+    console.error(`\n${failed.length} assertion(s) FAILED`)
+    for (const f of failed) console.error(`  - ${f.label}`)
+    await finish()
+    process.exit(1)
+  }
+  console.log('\nSYNC-OK')
+  await finish()
+  process.exit(0)
+}
+
+// Last-resort orphan guard: SIGKILL the server child no matter how we exit.
+process.on('exit', () => {
+  try {
+    child?.kill('SIGKILL')
+  } catch {
+    /* ignore */
+  }
+})
+process.on('uncaughtException', (err) => failNow(`uncaught exception: ${err?.stack ?? err}`))
+process.on('unhandledRejection', (err) => failNow(`unhandled rejection: ${err?.stack ?? err}`))
+
+main().catch((err) => failNow(`smoke error: ${err?.stack ?? err}`))
