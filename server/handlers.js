@@ -98,8 +98,22 @@
 //     reserved for async state (step 8b). `ensureAsyncCode()` assigns a
 //     5-char code to quick-match games (entry.code === null); INERT until
 //     step 8b wires the mode branch.
+//
+// Async-play (PLAN-async-play step 8b): mode branch + disconnect branch.
+//   - Mode branch (startGame): both sockets live -> sync GameRoom flow,
+//     verbatim. Counterpart absent from `sockets` -> async round INSTEAD:
+//     ensureAsyncCode + asyncRooms mark, a wall-clock record built via
+//     asyncRound.startAsyncTurn, persisted under the BARE code (':rec' stays
+//     recordings-only). turn:start mirrors GameRoom's targeted copies (drawer
+//     carries the word, guesser never does) minus live-timer behavior. No
+//     GameRoom, no timers (doc 01 §4.3; assumption 7a).
+//   - Disconnect branch: async-marked games keep profile/games/record — the
+//     player is marked offline (socket out of live presence) and the round
+//     resumes via fetch-on-connect (step 10) + the store sweeper; sync games
+//     abort exactly as before (doc 01 §5.2-2/§5.2-3).
 
-import { RULES, applyGuess } from './rules.js'
+import { RULES, applyGuess, createGame } from './rules.js'
+import { startAsyncTurn } from './asyncRound.js'
 import { getStore } from './roomStore.js'
 import { COUNTRIES } from '../shared/countries.js'
 import { GameRoom } from './game.js'
@@ -273,13 +287,45 @@ export function register(io, { now } = {}) {
   // `code` is the room code when the game came from a room (null for
   // quick-match) — async-play step 5: it keys the room's async record.
   const startGame = (idA, idB, code = null) => {
-    if (!sockets.get(idA) || !sockets.get(idB)) return
     if (!profiles.has(idA) || !profiles.has(idB)) return
     sendPaired(idA, idB)
     sendPaired(idB, idA)
     const entry = { room: null, players: [idA, idB], code }
     games.set(idA, entry)
     games.set(idB, entry)
+    // Async-play step 8b: mode branch (doc 01 §4.3) — if the counterpart
+    // socket is absent from `sockets`, run the game ASYNC instead of the
+    // live flow: no GameRoom is constructed (no live setTimeout, no
+    // both-ready wait); the round is a wall-clock record driven by
+    // asyncRound.js + the store sweeper. Sync (both live) is unchanged.
+    if (!(sockets.has(idA) && sockets.has(idB))) {
+      const asyncCode = ensureAsyncCode(entry)
+      asyncRooms.add(asyncCode)
+      const state = createGame({ timerSeconds: gameTimerSeconds(idA, idB) })
+      const record = startAsyncTurn({ state, subPhase: 'drawing', endsAt: null })
+      getStore().set(asyncCode, record) // bare code = async state; ':rec' = recordings
+      // Turn info for the connected player — mirror GameRoom's targeted
+      // turn:start copies (drawer carries the word, guesser never does),
+      // minus live-timer behavior: endsAt is the wall-clock deadline and
+      // nothing is scheduled (assumption 7a: no auto-advance).
+      const s = record.state
+      const base = {
+        round: s.round,
+        turns: s.totalTurns,
+        wordLength: s.wordLength,
+        endsAt: s.deadline,
+      }
+      sockets.get(entry.players[s.drawer])?.emit('turn:start', {
+        ...base,
+        role: 'drawer',
+        word: s.word,
+      })
+      sockets.get(entry.players[s.guesser])?.emit('turn:start', {
+        ...base,
+        role: 'guesser',
+      })
+      return
+    }
     // Round-end wait auto-advance delay (ms): env-overridable so smoke.mjs can
     // exercise it in seconds (PLAN round-flow assumption 1). Non-finite or
     // negative falls back to the 60s default.
@@ -486,6 +532,10 @@ export function register(io, { now } = {}) {
     socket.on('game:leave', () => {
       const entry = games.get(socket.id)
       if (!entry) return // no-op (e.g. after a natural game end)
+      // Async-play step 8b: async games have no GameRoom (entry.room ===
+      // null) — Home is a no-op for them until step 9-10 defines leave
+      // semantics (keeps abort() off a null room).
+      if (!entry.room) return
       for (const pid of entry.players) games.delete(pid)
       entry.room.abort()
       leavePairing(entry)
@@ -500,12 +550,24 @@ export function register(io, { now } = {}) {
       // Step 7a cleanup.
       prefs.remove(socket.id)
       limiters.delete(socket.id)
-      // Step 7b cleanup: profile + socket registry, pairing leave, game abort.
+      const entry = games.get(socket.id)
+      // Async-play step 8b: disconnect branch (doc 01 §4.3, §5.2-2/§5.2-3) —
+      // async-marked game: do NOT abort/delete. Mark the player offline:
+      // socket out of live presence (below), but profile, games entries and
+      // the room record STAY; the round resumes via fetch-on-connect (step
+      // 10) + the store sweeper.
+      if (entry && entry.code != null && asyncRooms.has(entry.code)) {
+        sockets.delete(socket.id)
+        deviceIds.delete(socket.id)
+        pairing.leave(socket.id)
+        return
+      }
+      // Step 7b cleanup (sync games — today's abort path, verbatim): profile
+      // + socket registry, pairing leave, game abort.
       profiles.delete(socket.id)
       sockets.delete(socket.id)
       deviceIds.delete(socket.id) // async-play step 3
       pairing.leave(socket.id)
-      const entry = games.get(socket.id)
       games.delete(socket.id)
       if (entry) {
         entry.room.abort()
