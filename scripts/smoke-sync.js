@@ -366,7 +366,9 @@ async function main() {
 
     // 6b. wrong guess relays correct:false (no state change)
     guesserBot.socket.emit('game:guess', { text: 'xxwrongguessyy' })
-    const wg = await waitFor(guesserBot, 'game:guess', (g) => g?.correct === false, STEP_TIMEOUT_MS, 'wrong guess')
+    const wg = (
+      await waitFor(guesserBot, 'game:guess', (g) => g?.correct === false, STEP_TIMEOUT_MS, 'wrong guess')
+    ).payload
     check(
       'guess relay: wrong guess broadcast correct:false with guesser username',
       wg?.username === guesserBot.username && wg?.text === 'xxwrongguessyy',
@@ -376,13 +378,17 @@ async function main() {
     // 6c. correct guess relays correct:true to BOTH players
     const expectedText = word.trim().toLowerCase().replace(/[^a-z]/g, '')
     guesserBot.socket.emit('game:guess', { text: word })
-    const cg = await waitFor(guesserBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'correct guess')
+    const cg = (
+      await waitFor(guesserBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'correct guess')
+    ).payload
     check(
       'guess relay: correct guess broadcast correct:true + normalized text',
       cg?.text === expectedText,
       `expected=${expectedText} got=${JSON.stringify(cg)}`
     )
-    const dg = await waitFor(drawerBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'correct guess (drawer view)')
+    const dg = (
+      await waitFor(drawerBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'correct guess (drawer view)')
+    ).payload
     check(
       'guess relay: drawer receives the correct-guess broadcast too',
       !!dg && dg.username === guesserBot.username
@@ -398,6 +404,15 @@ async function main() {
   }
   if (!ended) failNow(`never saw game:end after ${turnsPlayed} turns (totalTurns=${totalTurns})`)
   check('natural end: game:end arrived after all turns', turnsPlayed === totalTurns, `played=${turnsPlayed} turns=${totalTurns}`)
+
+  // Wire vocabulary diagnostic: first observed payload per event type — pins
+  // assertions (esp. scoring) to the ACTUAL sync payloads.
+  const seenEvents = new Set()
+  for (const e of [...A.log, ...B.log]) {
+    if (seenEvents.has(e.event)) continue
+    seenEvents.add(e.event)
+    console.log(`[WIRE] ${e.event} -> ${JSON.stringify(e.payload)?.slice(0, 300)}`)
+  }
 
   // 7. game:end payload + the scoring proof: a correct guess scores the turn's
   //    REMAINING seconds. Guesses land ~immediately after each turn:start, so
