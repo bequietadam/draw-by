@@ -147,9 +147,35 @@
 //     via fetch-on-connect (step 10). game:leave stays abort-as-today; both
 //     players disconnecting still persists the conversion (24h TTL + sweeper
 //     handle abandonment).
+//
+// Async-play (PLAN-async-play step 10): fetch-on-connect room snapshot.
+//   - Device-id-keyed lookup: games entries now carry `deviceIds: [idA, idB]`
+//     (filled at startGame from the deviceIds map / profiles, refreshed in
+//     `player:identify` — pairing may precede identify — and at the 9b
+//     sync→async conversion). The games Map is NOT re-keyed (later steps'
+//     work); lookup scans entries for the identified deviceId.
+//   - Trigger: `player:identify` and `profile:set` call maybeSendSnapshot();
+//     at most ONE snapshot per connection (snapshotSent guard, cleared on
+//     disconnect). Live SYNC games get NO snapshot — normal live flow
+//     continues (a sync game converts to async the moment a player
+//     disconnects per step 9b, so a live sync game always has both sockets
+//     live; the brief reconnect race before the old socket's disconnect fires
+//     is a known limitation deferred to the identity-based re-keying step).
+//   - Snapshot: {mode:'async', code, phase (record subPhase: drawing|guessing|
+//     done), role, round, turns, wordLength, score, deadline (endsAt|null),
+//     opponentOnline}. A sweepDeadlines on-access read resolves expired
+//     deadlines BEFORE the snapshot (no timers). WORD SECRECY (doc 01 §4.5):
+//     the guesser payload is built from asyncRound.guesserView fields only —
+//     NEVER carries the word. The drawer copy MAY carry the word (consistent
+//     with the turn:start drawer-copy discipline). `segments` (own recorded
+//     strokes from `code + ':rec'`) go ONLY to the returning player who IS the
+//     current drawer mid-draw, so resume replays just their own strokes.
+//   - opponentOnline: the opponent's games-entry socket is live, or a live
+//     socket carries the opponent's deviceId (opponent reconnected under a
+//     new socket id).
 
 import { RULES, applyGuess, createGame } from './rules.js'
-import { startAsyncTurn, submitTurn, guesserView } from './asyncRound.js'
+import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines } from './asyncRound.js'
 import { getStore } from './roomStore.js'
 import { COUNTRIES } from '../shared/countries.js'
 import { GameRoom } from './game.js'
@@ -300,6 +326,10 @@ export function register(io, { now } = {}) {
   // `player:identify` typically arrives BEFORE profile:set, so the deviceId
   // is held here keyed by socket.id and merged into the profile entry on set.
   const deviceIds = new Map() // socket.id -> deviceId (string)
+  // Async-play step 10: at most one `room:snapshot` per connection (identify
+  // AND profile:set both trigger the lookup; the guard dedupes). Cleared on
+  // disconnect so a reconnect can snapshot again.
+  const snapshotSent = new Set() // socket.id -> true
 
   const limiterFor = (socketId) => {
     let limiter = limiters.get(socketId)
@@ -347,6 +377,84 @@ export function register(io, { now } = {}) {
     for (const pid of entry.players) pairing.leave(pid)
   }
 
+  // Async-play step 10: fetch-on-connect room snapshot (doc 01 §4.4/§4.5).
+  // Resolves the identified device's games entry via the entry's deviceIds
+  // and emits `room:snapshot` for ASYNC/converted games. Live sync games
+  // (not async-marked) get NO snapshot — see the header's step-10 block.
+  // No timers: an on-access sweepDeadlines resolves expired deadlines first.
+  const maybeSendSnapshot = (socket) => {
+    if (snapshotSent.has(socket.id)) return // one snapshot per connection
+    const deviceId = deviceIds.get(socket.id)
+    if (!deviceId) return
+    let entry = null
+    for (const candidate of games.values()) {
+      if (Array.isArray(candidate.deviceIds) && candidate.deviceIds.includes(deviceId)) {
+        entry = candidate
+        break
+      }
+    }
+    if (!entry || entry.code == null || !asyncRooms.has(entry.code)) return
+    const store = getStore()
+    sweepDeadlines(store) // resolve expired deadlines before snapshotting
+    const record = store.get(entry.code)
+    if (!record?.state) return // no async record (e.g. TTL-expired): nothing to resume
+    const myIndex = entry.deviceIds.indexOf(deviceId)
+    if (myIndex === -1) return
+    const isDrawer = record.state.drawer === myIndex
+    // Opponent presence: their games-entry socket is live, OR a live socket
+    // carries their deviceId (they reconnected under a new socket id).
+    const oppIndex = 1 - myIndex
+    let opponentOnline = sockets.has(entry.players[oppIndex])
+    if (!opponentOnline && entry.deviceIds[oppIndex]) {
+      for (const [sid, dev] of deviceIds) {
+        if (dev === entry.deviceIds[oppIndex] && sockets.has(sid)) {
+          opponentOnline = true
+          break
+        }
+      }
+    }
+    if (!isDrawer) {
+      // Guesser-facing payload: guesserView fields only — wordLength, never
+      // the word (doc 01 §4.5).
+      const view = guesserView(record)
+      socket.emit('room:snapshot', {
+        mode: 'async',
+        code: entry.code,
+        phase: record.subPhase, // 'drawing' | 'guessing' | 'done'
+        role: 'guesser',
+        round: view?.round ?? record.state.round,
+        turns: record.state.totalTurns,
+        wordLength: view?.wordLength ?? record.state.wordLength,
+        score: view?.score ?? [...record.state.score],
+        deadline: view?.endsAt ?? null,
+        opponentOnline,
+      })
+      snapshotSent.add(socket.id)
+      return
+    }
+    // Drawer copy: MAY carry the word (turn:start discipline) + own recorded
+    // segments from `code + ':rec'` for resume while mid-draw.
+    const payload = {
+      mode: 'async',
+      code: entry.code,
+      phase: record.subPhase,
+      role: 'drawer',
+      round: record.state.round,
+      turns: record.state.totalTurns,
+      wordLength: record.state.wordLength,
+      score: [...record.state.score],
+      deadline: typeof record.endsAt === 'number' ? record.endsAt : null,
+      word: record.state.word,
+      opponentOnline,
+    }
+    if (record.subPhase === 'drawing') {
+      const rec = store.get(entry.code + ':rec')
+      if (Array.isArray(rec?.recordings)) payload.segments = rec.recordings
+    }
+    socket.emit('room:snapshot', payload)
+    snapshotSent.add(socket.id)
+  }
+
   // Create a game for a freshly paired pair. `paired` goes out FIRST (so the
   // clients know their seats before GameRoom's constructor fires turn:start).
   // `code` is the room code when the game came from a room (null for
@@ -358,6 +466,12 @@ export function register(io, { now } = {}) {
     const entry = { room: null, players: [idA, idB], code }
     games.set(idA, entry)
     games.set(idB, entry)
+    // Async-play step 10: device ids for the fetch-on-connect lookup (may be
+    // null when identify has not landed yet — player:identify refreshes them).
+    entry.deviceIds = [
+      deviceIds.get(idA) ?? profiles.get(idA)?.deviceId ?? null,
+      deviceIds.get(idB) ?? profiles.get(idB)?.deviceId ?? null,
+    ]
     // Async-play step 9b: EVERY game carries a room code (quick-match used to
     // be code=null) — sync games record segments under `code + ':rec'` and
     // can convert to async on disconnect (BARE code reserved for async state;
@@ -447,6 +561,14 @@ export function register(io, { now } = {}) {
       deviceIds.set(socket.id, deviceId)
       const profile = profiles.get(socket.id)
       if (profile) profile.deviceId = deviceId
+      // Async-play step 10: keep the games entry's device ids fresh (pairing
+      // may have preceded identify) and resume any async game for this device.
+      const entry = games.get(socket.id)
+      if (entry && Array.isArray(entry.deviceIds)) {
+        const idx = entry.players.indexOf(socket.id)
+        if (idx !== -1) entry.deviceIds[idx] = deviceId
+      }
+      maybeSendSnapshot(socket)
     })
 
     // ---- Step 7a: timer preference layer ----
@@ -486,6 +608,9 @@ export function register(io, { now } = {}) {
         flagUrl: country.flagUrl ?? null,
         deviceId: deviceIds.get(socket.id) ?? null, // async-play step 3
       })
+      // Async-play step 10: second fetch-on-connect trigger (deduped by the
+      // snapshotSent guard — at most one snapshot per connection).
+      maybeSendSnapshot(socket)
     })
 
     // ---- Step 7b: pairing (requires a stored profile — see header) ----
@@ -668,6 +793,7 @@ export function register(io, { now } = {}) {
       // Step 7a cleanup.
       prefs.remove(socket.id)
       limiters.delete(socket.id)
+      snapshotSent.delete(socket.id) // async-play step 10: allow a reconnect snapshot
       const entry = games.get(socket.id)
       // Async-play step 8b: disconnect branch (doc 01 §4.3, §5.2-2/§5.2-3) —
       // async-marked game: do NOT abort/delete. Mark the player offline:
@@ -696,6 +822,16 @@ export function register(io, { now } = {}) {
       if (entry && entry.room) {
         const code = ensureAsyncCode(entry)
         asyncRooms.add(code)
+        // Async-play step 10: refresh device ids on the entry so the
+        // fetch-on-connect lookup can find this game by device (the
+        // disconnecting player's deviceId is read before it is deleted below).
+        if (Array.isArray(entry.deviceIds)) {
+          for (let i = 0; i < entry.players.length; i += 1) {
+            const pid = entry.players[i]
+            const dev = deviceIds.get(pid) ?? profiles.get(pid)?.deviceId ?? null
+            if (dev) entry.deviceIds[i] = dev
+          }
+        }
         const state = entry.room.state // GameRoom.state IS the rules.js state
         // endsAt policy: PRESERVE the in-progress turn's remaining wall-clock
         // deadline when extractable (timed mode: state.deadline is epoch ms,
