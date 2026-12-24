@@ -19,13 +19,20 @@ const io = new Server(server);
 app.use('/', express.static(join(root, 'public')));
 app.use('/shared', express.static(join(root, 'shared')));
 
-register(io);
+const handlers = register(io);
 
 // Async sweeper: auto-resolve expired round deadlines even when no client is
 // connected (doc 01 §4.5 AFK auto-resolve). The store's sweep timer reads the
 // onSweep hook captured at creation, so it must be registered via getStore's
 // opts here (first call wins); assigning store.onSweep afterwards would be inert.
-const store = getStore({ onSweep: (now) => sweepDeadlines(store, now) });
+// Async-play step 17 (D-3): the hook FEEDS the resolved records into
+// handlers.sweepResolve — the same shared seam the on-access read uses — so a
+// periodic sweep TRUNCATES each resolved `:rec` AND notifies online clients
+// (game:end / turn:start copies). The closure references `store` safely: the
+// hook only ever fires from the sweeper timer, after this line has run.
+const store = getStore({
+  onSweep: (now) => handlers.sweepResolve(sweepDeadlines(store, now)),
+});
 
 server.listen(PORT, () => {
   console.log(`draw-by listening on http://localhost:${PORT}`);

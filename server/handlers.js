@@ -235,6 +235,21 @@
 //     round's recording during the guessing phase. This supersedes the 11a-ii
 //     cumulative caveat above: after a resolution, `segments` covers only the
 //     current round's strokes.
+//   - Step 17 (D-3): ONE shared sweep-resolution seam — `sweepResolve
+//     (resolved)`, exposed on the register return value so the PERIODIC store
+//     sweeper (index.js onSweep) can use it too. Both sweepDeadlines callers
+//     now route through it: given the resolved records [{code, room}] it
+//     returns, it (a) truncates each resolved code's `:rec` to
+//     {recordings: []} (step-16 shape) and (b) NOTIFYs online clients
+//     mirroring the 11a-i correct-guess resolution notify — `game:end
+//     {score,round,turns}` broadcast when the game ended, else targeted
+//     `turn:start` copies (the NEW drawer carries the word, the guesser never
+//     does; rules.js advance() swaps roles). Offline players need nothing —
+//     the fetch-on-connect snapshot covers them on reconnect. Double-emit is
+//     impossible: the game:guess correct path resolves + persists at guess
+//     time (endsAt rebased to the FUTURE drawing deadline, or the phase left
+//     'playing'), and sweepDeadlines skips both — a later sweep never
+//     re-notifies the same resolution.
 
 import { RULES, applyGuess, createGame } from './rules.js'
 import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn, startGuessTurn } from './asyncRound.js'
@@ -367,7 +382,9 @@ export function recordAsyncSegment(entry, socketId, payload) {
 /**
  * Register all socket handlers on `io`.
  * Optional {now} injects a clock into the rate limiters (tests only).
- * Returns {prefs, limiters} for step 7b / test access.
+ * Returns {prefs, limiters, deviceIds, sweepResolve}. sweepResolve is the
+ * async-play step-17 shared sweep-resolution seam: index.js feeds it the
+ * periodic sweeper's resolved records via getStore's onSweep hook.
  */
 export function register(io, { now } = {}) {
   const prefs = createTimerPreferenceStore()
@@ -439,6 +456,68 @@ export function register(io, { now } = {}) {
     for (const pid of entry.players) pairing.leave(pid)
   }
 
+  // Async-play step 17 (D-3): the ONE shared sweep-resolution seam, used by
+  // BOTH sweepDeadlines callers — the periodic store sweeper (index.js
+  // onSweep, via the register return value) and the on-access read below
+  // (step 16's truncate-only seam, now routed through here). Given the
+  // resolved records [{code, room}] sweepDeadlines returns (room = the
+  // POST-resolution record), it:
+  //   (a) TRUNCATES each resolved code's `:rec` to {recordings: []} — the
+  //       step-16 shape (owner directive: the next round starts clean);
+  //   (b) NOTIFYs online clients, mirroring the 11a-i correct-guess
+  //       resolution notify: `game:end {score,round,turns}` broadcast when
+  //       the game ended, else targeted `turn:start` copies — the NEW drawer
+  //       (rules.js advance() swaps roles) carries the word, the guesser
+  //       never does. Offline players need nothing: the fetch-on-connect
+  //       snapshot covers them on reconnect.
+  const sweepResolve = (resolved) => {
+    const store = getStore()
+    for (const { code, room } of resolved) {
+      // (a) truncate — identical to the step-16 on-access seam shape.
+      store.set(code + ':rec', { recordings: [] })
+      // (b) notify — ASYNC games only (asyncRooms is the authoritative async
+      // signal, D-1). Entry lookup by room code; no entry => nothing to
+      // notify (covers offline/unknown games — reconnect resumes via the
+      // snapshot).
+      if (!asyncRooms.has(code)) continue
+      let entry = null
+      for (const candidate of games.values()) {
+        if (candidate.code === code) { entry = candidate; break }
+      }
+      if (!entry) continue
+      const after = room?.state
+      if (!after) continue
+      if (after.phase !== 'playing') {
+        // Game over: minimal final-state broadcast (same payload as 11a-i).
+        broadcast(entry, 'game:end', {
+          score: [...after.score],
+          round: after.round,
+          turns: after.totalTurns,
+        })
+      } else {
+        // New turn: targeted turn:start copies mirroring the 11a-i
+        // resolution notify + startGame's async branch (drawer carries the
+        // word, guesser never does); endsAt is the wall-clock deadline —
+        // nothing is scheduled (assumption 7a: no auto-advance).
+        const base = {
+          round: after.round,
+          turns: after.totalTurns,
+          wordLength: after.wordLength,
+          endsAt: after.deadline,
+        }
+        sockets.get(entry.players[after.drawer])?.emit('turn:start', {
+          ...base,
+          role: 'drawer',
+          word: after.word,
+        })
+        sockets.get(entry.players[after.guesser])?.emit('turn:start', {
+          ...base,
+          role: 'guesser',
+        })
+      }
+    }
+  }
+
   // Async-play step 10: fetch-on-connect room snapshot (doc 01 §4.4/§4.5).
   // Resolves the identified device's games entry via the entry's deviceIds
   // and emits `room:snapshot` for ASYNC/converted games. Live sync games
@@ -457,15 +536,15 @@ export function register(io, { now } = {}) {
     }
     if (!entry || entry.code == null || !asyncRooms.has(entry.code)) return
     const store = getStore()
-    // Async-play step 16 (D-2 server side): truncate each RESOLVED room's
-    // `:rec` so the next round's drawing starts clean (owner directive).
-    // sweepDeadlines returns only resolved records; records it skipped
-    // (unexpired etc.) keep the existing discard-if-unresolved behavior.
-    // Runs BEFORE the snapshot reads below, so a resolved round's stale
-    // strokes never leak into the resumed snapshot.
-    for (const { code: resolvedCode } of sweepDeadlines(store)) {
-      store.set(resolvedCode + ':rec', { recordings: [] })
-    }
+    // Async-play step 17 (D-3): route the on-access sweep through the SAME
+    // shared seam as the periodic sweeper — sweepResolve truncates each
+    // RESOLVED room's `:rec` (step-16 behavior) AND notifies online clients
+    // (game:end / turn:start copies — 11a-i semantics). sweepDeadlines
+    // returns only resolved records; records it skipped (unexpired etc.)
+    // keep the existing discard-if-unresolved behavior. Runs BEFORE the
+    // snapshot reads below, so a resolved round's stale strokes never leak
+    // into the resumed snapshot.
+    sweepResolve(sweepDeadlines(store))
     const record = store.get(entry.code)
     if (!record?.state) return // no async record (e.g. TTL-expired): nothing to resume
     const myIndex = entry.deviceIds.indexOf(deviceId)
@@ -1065,5 +1144,8 @@ export function register(io, { now } = {}) {
     })
   })
 
-  return { prefs, limiters, deviceIds } // deviceIds: async-play step 3 (tests/later steps)
+  // sweepResolve: async-play step 17 (D-3) — shared sweep-resolution seam
+  // (truncate :rec + notify online clients); index.js feeds it the periodic
+  // sweeper's resolved records via getStore's onSweep hook.
+  return { prefs, limiters, deviceIds, sweepResolve } // deviceIds: async-play step 3 (tests/later steps)
 }
