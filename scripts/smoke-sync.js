@@ -123,7 +123,7 @@ function waitFor(bot, events, pred, timeoutMs, label) {
         done = true
         hit.consumed = true
         clearTimeout(timer)
-        bot.socket.off('any', onAny)
+        bot.socket.offAny(onAny)
         resolve(hit)
       }
     }
@@ -131,7 +131,7 @@ function waitFor(bot, events, pred, timeoutMs, label) {
     const timer = setTimeout(() => {
       if (done) return
       done = true
-      bot.socket.off('any', onAny)
+      bot.socket.offAny(onAny)
       const seen =
         bot.log
           .slice(-6)
@@ -143,7 +143,7 @@ function waitFor(bot, events, pred, timeoutMs, label) {
         )
       )
     }, timeoutMs)
-    bot.socket.on('any', onAny)
+    bot.socket.onAny(onAny)
     tryResolve()
   })
 }
@@ -156,7 +156,10 @@ async function connectBot(io, name, username) {
   })
   const bot = { name, username, socket, log: [] }
   bots.push(bot)
-  socket.on('any', (event, ...args) => {
+  // NOTE: socket.io-client v4 captures ALL incoming events via the dedicated
+  // onAny() mechanism — socket.on('any', ...) subscribes to a literal 'any'
+  // event the server never emits (silently captures nothing).
+  socket.onAny((event, ...args) => {
     bot.log.push({ event, payload: args[0], consumed: false })
     // Async-only events: any sighting is a preservation failure (checked at end).
     if (event === 'room:snapshot' || event === 'room:updated') {
