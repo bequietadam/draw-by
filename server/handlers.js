@@ -127,6 +127,26 @@
 //     Async-marked games now record segments under `code + ':rec'` exactly
 //     like sync rooms do (recordAsyncSegment, fenced to valid in-round
 //     drawing); the sync path is byte-for-byte unchanged.
+//
+// Async-play (PLAN-async-play step 9b): sync→async conversion on disconnect.
+//   - startGame assigns a room code to EVERY game via ensureAsyncCode (quick-
+//     match games used to be code=null), and game:draw records segments under
+//     `code + ':rec'` for ALL games (sync included) — additive AFTER the
+//     verbatim broadcast/relay, so the live path is byte-for-byte unchanged.
+//   - Disconnect of a live SYNC game CONVERTS it to async instead of aborting
+//     (the real async entry path — step 9's finding): rules state extracted
+//     from the GameRoom, recordings preserved under `code + ':rec'`, the room
+//     silenced (abort() clears its timers and stops events — no destructive
+//     cleanup), code assigned + asyncRooms-marked, and the record
+//     {state, subPhase:'drawing', endsAt} persisted under the BARE code.
+//     endsAt policy: PRESERVE the in-progress turn's remaining wall-clock
+//     deadline when extractable (state.deadline, already aligned); otherwise
+//     fall back to asyncRound semantics (fresh full drawing window; unlimited
+//     → null). NO timers, NO auto-advance — the store sweeper resolves expiry.
+//     games entry/profile/:rec recording kept; the returning player resumes
+//     via fetch-on-connect (step 10). game:leave stays abort-as-today; both
+//     players disconnecting still persists the conversion (24h TTL + sweeper
+//     handle abandonment).
 
 import { RULES, applyGuess, createGame } from './rules.js'
 import { startAsyncTurn, submitTurn, guesserView } from './asyncRound.js'
@@ -338,6 +358,12 @@ export function register(io, { now } = {}) {
     const entry = { room: null, players: [idA, idB], code }
     games.set(idA, entry)
     games.set(idB, entry)
+    // Async-play step 9b: EVERY game carries a room code (quick-match used to
+    // be code=null) — sync games record segments under `code + ':rec'` and
+    // can convert to async on disconnect (BARE code reserved for async state;
+    // ':rec' stays recordings-only). Room games already carry their code
+    // (idempotent no-op here); the async branch below re-calls it harmlessly.
+    ensureAsyncCode(entry)
     // Async-play step 8b: mode branch (doc 01 §4.3) — if the counterpart
     // socket is absent from `sockets`, run the game ASYNC instead of the
     // live flow: no GameRoom is constructed (no live setTimeout, no
@@ -514,15 +540,16 @@ export function register(io, { now } = {}) {
         size,
         from: socket.id,
       })
-      // Async-play step 5: recording tap (doc 01 §2.1/§2.5). Runs AFTER the
-      // broadcast — the live relay path is unchanged — and only here, past
-      // every in-round fence above (waitingForNext / phase / drawer /
-      // payload validation), so only valid in-round segments are recorded.
-      // INERT for sync rooms today: `asyncRooms` is empty until steps 6-10
-      // mark rooms async. Record: {recordings: [{x,y,last,color,size}]},
-      // keyed by `code + ':rec'` (step 8a — the BARE code is reserved for
-      // async state in step 8b); never carries the word (doc 01 §4.5).
-      if (entry.code != null && asyncRooms.has(entry.code)) {
+      // Async-play step 9b: record segments for ALL games (sync included)
+      // under `code + ':rec'` (doc 01 §2.1/§2.5). Additive AFTER the verbatim
+      // broadcast/relay above — the live path is byte-for-byte unchanged —
+      // and only here, past every in-round fence (waitingForNext / phase /
+      // drawer / payload validation), so only valid in-round segments are
+      // recorded. Every game carries a code (step 9b startGame), so this also
+      // preserves the drawing in progress for sync→async conversion on
+      // disconnect. Record: {recordings: [{x,y,last,color,size}]}; never
+      // carries the word (doc 01 §4.5).
+      if (entry.code != null) {
         const store = getStore()
         const recKey = entry.code + ':rec'
         const record = store.get(recKey) ?? { recordings: [] }
@@ -648,6 +675,39 @@ export function register(io, { now } = {}) {
       // the room record STAY; the round resumes via fetch-on-connect (step
       // 10) + the store sweeper.
       if (entry && entry.code != null && asyncRooms.has(entry.code)) {
+        sockets.delete(socket.id)
+        deviceIds.delete(socket.id)
+        pairing.leave(socket.id)
+        return
+      }
+      // Async-play step 9b: disconnect branch for a live SYNC game — CONVERT
+      // to async instead of aborting (the real async entry path; doc 01
+      // §5.2-2/§5.2-3 owner decision). Extract the rules state, preserve the
+      // recordings under `code + ':rec'`, silence the GameRoom (abort() clears
+      // its timers and stops events — it is the silencing mechanism only; the
+      // destructive sync cleanup below does NOT run for this game), assign the
+      // code + mark asyncRooms, and persist the async record {state,
+      // subPhase, endsAt} under the BARE code. The returning player resumes
+      // via fetch-on-connect (step 10); the sweeper resolves deadline expiry
+      // (no timers here, no auto-advance — assumption 7a). Games entry,
+      // profiles and the :rec recording are KEPT. Both players disconnecting
+      // is fine: the second disconnect lands in the async branch above (no
+      // double conversion) and the 24h TTL + sweeper handle abandonment.
+      if (entry && entry.room) {
+        const code = ensureAsyncCode(entry)
+        asyncRooms.add(code)
+        const state = entry.room.state // GameRoom.state IS the rules.js state
+        // endsAt policy: PRESERVE the in-progress turn's remaining wall-clock
+        // deadline when extractable (timed mode: state.deadline is epoch ms,
+        // already aligned with the record contract). Otherwise fall back to
+        // asyncRound semantics: a fresh full drawing window (timed) or null
+        // (unlimited — the drawer must submit; never a timer).
+        const record =
+          typeof state.deadline === 'number' && state.deadline > Date.now()
+            ? { state, subPhase: 'drawing', endsAt: state.deadline }
+            : startAsyncTurn({ state, subPhase: 'drawing', endsAt: null })
+        getStore().set(code, record) // bare code = async state; ':rec' stays recordings
+        entry.room.abort() // silence: clear timers, no further events
         sockets.delete(socket.id)
         deviceIds.delete(socket.id)
         pairing.leave(socket.id)
