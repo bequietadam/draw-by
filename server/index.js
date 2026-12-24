@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
 import { register } from './handlers.js';
+import { getStore } from './roomStore.js';
+import { sweepDeadlines } from './asyncRound.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 3000;
@@ -18,6 +20,12 @@ app.use('/', express.static(join(root, 'public')));
 app.use('/shared', express.static(join(root, 'shared')));
 
 register(io);
+
+// Async sweeper: auto-resolve expired round deadlines even when no client is
+// connected (doc 01 §4.5 AFK auto-resolve). The store's sweep timer reads the
+// onSweep hook captured at creation, so it must be registered via getStore's
+// opts here (first call wins); assigning store.onSweep afterwards would be inert.
+const store = getStore({ onSweep: (now) => sweepDeadlines(store, now) });
 
 server.listen(PORT, () => {
   console.log(`draw-by listening on http://localhost:${PORT}`);
