@@ -11,9 +11,13 @@
 //
 // Room record contract (all other fields — code, players, recordings — are
 // pass-through and owned by callers):
-//   { state,     // rules.js game state (shape owned by rules.js)
-//     subPhase,  // 'drawing' | 'guessing' | 'done'
-//     endsAt }   // wall-clock deadline of the current sub-phase (epoch ms | null)
+//   { state,        // rules.js game state (shape owned by rules.js)
+//     subPhase,     // 'drawing' | 'guessing' | 'done'
+//     endsAt,       // wall-clock deadline of the current sub-phase (epoch ms | null)
+//     guessStarted } // boolean (D-4) — true once the guesser has started the
+//                    // guess timer; distinguishes the waiting-for-guesser state
+//                    // (guessing + endsAt null + false) from unlimited-mode
+//                    // after start (guessing + endsAt null + true)
 //
 // Scoring is NEVER reimplemented: every resolution path delegates to rules.js
 // (tick / giveUp / applyGuess -> endTurn), whose time-based formula
@@ -28,13 +32,6 @@
 // (timeout / correct guess / giveup) — the existing turn:end discipline.
 
 import { RULES, tick, giveUp, applyGuess } from './rules.js';
-
-// Guessing window for async rounds: generous by default (doc 01 §4.2),
-// overridable via environment (milliseconds).
-export const ASYNC_GUESS_WINDOW_MS = (() => {
-  const env = Number(process.env.ASYNC_GUESS_WINDOW_MS);
-  return Number.isFinite(env) && env > 0 ? env : 24 * 60 * 60 * 1000;
-})();
 
 // Internal: does this store record look like an async room (vs. e.g. the
 // Step-5 recordings-only record, which has no state/subPhase)?
@@ -76,37 +73,62 @@ export function startAsyncTurn(room, now = Date.now()) {
 }
 
 /**
- * Early "send it": the active drawer seals the recording; the turn moves to
- * the guessing phase with a 24h (default) window. Idempotent — only the
- * drawing phase can seal; a second submit is a no-op. state.deadline keeps
- * rules.js scoring semantics: remaining guess-window seconds when timed,
- * null (0 points) in unlimited mode.
+ * Early "send it" (D-4): the active drawer seals the recording; the turn moves
+ * to the guessing phase and WAITS for the guesser — endsAt null, state.deadline
+ * null, no timer running until the guesser calls startGuessTurn. Idempotent —
+ * only the drawing phase can seal; a second submit is a no-op. guessStarted is
+ * reset to false here so every round's wait state is distinguishable from
+ * unlimited-mode-after-start.
  */
 export function submitTurn(room, now = Date.now()) {
   if (!room || !room.state || room.state.phase !== 'playing' || room.subPhase !== 'drawing') {
     return { ...(room ?? {}) };
   }
   const state = room.state;
-  const endsAt = now + ASYNC_GUESS_WINDOW_MS;
   return {
     ...room,
-    state: {
-      ...state,
-      deadline: state.timerSeconds === RULES.UNLIMITED ? null : endsAt
-    },
+    state: { ...state, deadline: null },
     subPhase: 'guessing',
-    endsAt
+    endsAt: null,
+    guessStarted: false
   };
 }
 
 /**
- * Guesser's guess. Delegates entirely to rules.js applyGuess (normalization,
- * scoring via endTurn's ceil((deadline−now)/1000)); only syncs the room-level
- * sub-phase when the turn actually resolved, so records never go stale
- * between sweeps.
+ * The guesser clicks "start round" (D-4, new client action wired in 11b): the
+ * SAME timer (timerSeconds) now covers the guess. Sets the room-level started
+ * marker and rebases state.deadline to the same instant — exactly like
+ * startAsyncTurn, since rules.js scoring reads it. Unlimited mode = no guess
+ * timer (endsAt null). No-op copy unless the record is a playing room waiting
+ * in subPhase 'guessing' that hasn't started yet.
+ */
+export function startGuessTurn(room, now = Date.now()) {
+  if (!room || !room.state || room.state.phase !== 'playing'
+      || room.subPhase !== 'guessing' || room.guessStarted) {
+    return { ...(room ?? {}) };
+  }
+  const state = room.state;
+  const endsAt = state.timerSeconds === RULES.UNLIMITED ? null : now + state.timerSeconds * 1000;
+  return {
+    ...room,
+    state: { ...state, deadline: endsAt },
+    endsAt,
+    guessStarted: true
+  };
+}
+
+/**
+ * Guesser's guess. Rejected while the round is still waiting for the guesser
+ * to start (D-4). Once started, delegates entirely to rules.js applyGuess
+ * (normalization, scoring via endTurn's ceil((deadline−now)/1000)); only
+ * syncs the room-level sub-phase when the turn actually resolved, so records
+ * never go stale between sweeps.
  */
 export function guessTurn(room, text, now = Date.now()) {
   if (!room || !room.state || room.state.phase !== 'playing') return { ...(room ?? {}) };
+  // D-4: guesses are rejected until the guesser has started the round timer
+  // (room unchanged — handlers.js persists it harmlessly and relays nothing).
+  if (room.subPhase === 'guessing' && !room.guessStarted) return { ...(room ?? {}) };
   const nextState = applyGuess(room.state, text, now);
   const resolved = nextState.round !== room.state.round
     || nextState.phase !== room.state.phase
@@ -118,7 +140,8 @@ export function guessTurn(room, text, now = Date.now()) {
 /**
  * Auto-resolve expired drawing/guessing phases as timeout. Called by the store
  * sweeper (Step 7) and on access. Non-async records, ended games, unexpired
- * and unlimited drawing turns are skipped. Returns [{code, room}] for the
+ * turns, unlimited turns, and records waiting for the guesser (endsAt null,
+ * D-4) are skipped — roomStore's idle TTL handles inactivity instead. Returns [{code, room}] for the
  * records updated; each is persisted via store.set (which also refreshes its
  * idle TTL, keeping active async rooms alive).
  *
@@ -153,6 +176,7 @@ export function guesserView(room) {
     round: room.state.round,
     wordLength: room.state.wordLength,
     score: [...room.state.score],
-    endsAt: typeof room.endsAt === 'number' ? room.endsAt : null
+    endsAt: typeof room.endsAt === 'number' ? room.endsAt : null,
+    guessStarted: room.guessStarted === true
   };
 }
