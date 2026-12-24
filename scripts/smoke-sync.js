@@ -119,7 +119,7 @@ function waitFor(bot, events, pred, timeoutMs, label) {
     const tryResolve = () => {
       if (done) return
       const hit = bot.log.find(
-        (e) => !e.consumed && wanted.includes(e.event) && (!pred || pred(e.payload))
+        (e) => !e.consumed && wanted.includes(e.event) && (!pred || pred(e.payload, e.event))
       )
       if (hit) {
         done = true
@@ -275,7 +275,8 @@ async function main() {
   let word = null
   let ended = null
   let endedBot = null // which bot's log resolved the game:end (twin check below)
-  let pointsSoFar = 0 // cumulative turn:end points (the scoring proof)
+  let pointsSoFar = 0 // cumulative turn:end points across BOTH bots (scoring proof)
+  const cumByUser = {} // per-bot cumulative points (roles alternate; each bot scores every other turn)
   while (turnsPlayed < MAX_TURNS) {
     const tsA = (await waitFor(A, 'turn:start', null, STEP_TIMEOUT_MS, 'turn:start A')).payload
     const tsB = (await waitFor(B, 'turn:start', null, STEP_TIMEOUT_MS, 'turn:start B')).payload
@@ -412,10 +413,14 @@ async function main() {
     //     per-player `score`. The async {score,round,turns} game:end shape is
     //     a different thing (handlers.js step 11a-i); sync game:end is
     //     minimal {turnsPlayed} — checked in section 7.
+    //     Content predicate: only THIS turn's turn:end matches (nextRound is
+    //     turnsPlayed+1; the final turn also carries final:true). Stale
+    //     turn:end copies from earlier turns — the broadcast twins that race
+    //     between the two sockets — can never match, no matter arrival order.
     const teOrEnd = await waitFor(
       guesserBot,
-      ['turn:end', 'game:end'],
-      null,
+      ['game:end', 'turn:end'],
+      (p, ev) => ev === 'game:end' || p?.nextRound === turnsPlayed + 1 || p?.final === true,
       STEP_TIMEOUT_MS,
       'turn:end-or-game:end'
     )
@@ -440,17 +445,14 @@ async function main() {
     )
     const scoreRows = Array.isArray(p?.score) ? p.score : []
     const gCum = scoreRows.find((s) => s?.username === guesserBot.username)?.points
+    const awarded = typeof p?.points === 'number' ? p.points : 0
+    cumByUser[guesserBot.username] = (cumByUser[guesserBot.username] ?? 0) + awarded
     check(
-      `turn ${turnsPlayed}: cumulative score tracks awarded points (${gCum} === ${pointsSoFar + (typeof p?.points === 'number' ? p.points : 0)})`,
-      Number.isInteger(gCum) && gCum === pointsSoFar + (typeof p?.points === 'number' ? p.points : 0),
+      `turn ${turnsPlayed}: cumulative score for ${guesserBot.username} tracks awarded points (${gCum} === ${cumByUser[guesserBot.username]})`,
+      Number.isInteger(gCum) && gCum === cumByUser[guesserBot.username],
       JSON.stringify(p?.score)
     )
-    pointsSoFar += typeof p?.points === 'number' ? p.points : 0
-    // Consume the drawer's broadcast twin of turn:end so stale copies never
-    // leak into a later wait (the twin bot guesses next turn).
-    for (const e of drawerBot.log) {
-      if (e.event === 'turn:end' && !e.consumed) e.consumed = true
-    }
+    pointsSoFar += awarded
 
     // 6e. final turn -> the natural `game:end`; otherwise loop on to the
     //     next turn:start.
