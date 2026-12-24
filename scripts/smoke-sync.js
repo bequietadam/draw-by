@@ -11,9 +11,11 @@
 //     (guesser copy has no `word` key and never contains the word string)
 //   - drawer strokes via game:draw relay as game:stroke to the guesser
 //   - wrong guess relays `game:guess {correct:false}` (no state change);
-//     a correct guess relays `correct:true` and scores remaining seconds —
-//     proven by the final `game:end {score,round,turns}` total (~N turns x
-//     timer seconds, guesses land within ~1s of each turn:start)
+//     a correct guess relays `correct:true` and scores the turn timer's
+//     REMAINING seconds — proven per turn via `turn:end {points, score}`
+//     (the sync GameRoom's final `game:end` is the minimal {turnsPlayed};
+//     guesses land within ~1s of each turn:start, so points sit just under
+//     TIMER_SECONDS)
 //   - async-only events (room:snapshot, room:updated) NEVER fire, even when
 //     player:identify is re-sent mid-game (fetch-on-connect gate stays shut)
 //   - the game ends NATURALLY via game:end after all turns
@@ -272,6 +274,8 @@ async function main() {
   let turnsPlayed = 0
   let word = null
   let ended = null
+  let endedBot = null // which bot's log resolved the game:end (twin check below)
+  let pointsSoFar = 0 // cumulative turn:end points (the scoring proof)
   while (turnsPlayed < MAX_TURNS) {
     const tsA = (await waitFor(A, 'turn:start', null, STEP_TIMEOUT_MS, 'turn:start A')).payload
     const tsB = (await waitFor(B, 'turn:start', null, STEP_TIMEOUT_MS, 'turn:start B')).payload
@@ -364,7 +368,9 @@ async function main() {
       check('stroke relay: drawer also receives its own stroke broadcast', !!echo)
     }
 
-    // 6b. wrong guess relays correct:false (no state change)
+    // 6b. wrong guess relays correct:false (no state change) to BOTH players.
+    //     Every broadcast copy is consumed here — stale copies from earlier
+    //     turns would otherwise leak into later waits (roles alternate).
     guesserBot.socket.emit('game:guess', { text: 'xxwrongguessyy' })
     const wg = (
       await waitFor(guesserBot, 'game:guess', (g) => g?.correct === false, STEP_TIMEOUT_MS, 'wrong guess')
@@ -373,6 +379,13 @@ async function main() {
       'guess relay: wrong guess broadcast correct:false with guesser username',
       wg?.username === guesserBot.username && wg?.text === 'xxwrongguessyy',
       JSON.stringify(wg)
+    )
+    const dgWrong = (
+      await waitFor(drawerBot, 'game:guess', (g) => g?.correct === false, STEP_TIMEOUT_MS, 'wrong guess (drawer view)')
+    ).payload
+    check(
+      'guess relay: drawer also receives the wrong-guess broadcast',
+      dgWrong?.username === guesserBot.username && dgWrong?.correct === false
     )
 
     // 6c. correct guess relays correct:true to BOTH players
@@ -394,13 +407,59 @@ async function main() {
       !!dg && dg.username === guesserBot.username
     )
 
-    // 6d. after the guess: game:end (natural end) or the next turn:start
-    const either = await waitFor(A, ['game:end', 'turn:start'], null, STEP_TIMEOUT_MS, 'end-or-next')
-    if (either.event === 'game:end') {
-      ended = either.payload
+    // 6d. turn resolution — `turn:end` carries the SCORING proof: `points`
+    //     awarded this turn (the turn timer's remaining seconds) + cumulative
+    //     per-player `score`. The async {score,round,turns} game:end shape is
+    //     a different thing (handlers.js step 11a-i); sync game:end is
+    //     minimal {turnsPlayed} — checked in section 7.
+    const teOrEnd = await waitFor(
+      guesserBot,
+      ['turn:end', 'game:end'],
+      null,
+      STEP_TIMEOUT_MS,
+      'turn:end-or-game:end'
+    )
+    if (teOrEnd.event === 'game:end') {
+      ended = teOrEnd.payload
+      endedBot = guesserBot
       break
     }
-    either.consumed = false // leave it for the next iteration's turn:start waits
+    const p = teOrEnd.payload
+    check(
+      `turn ${turnsPlayed}: turn:end reason=correct + guesser identified`,
+      p?.reason === 'correct' &&
+        p?.guesserCorrect === true &&
+        p?.guesserUsername === guesserBot.username &&
+        typeof p?.final === 'boolean',
+      JSON.stringify(p)?.slice(0, 200)
+    )
+    check(
+      `turn ${turnsPlayed}: scored remaining seconds — points=${p?.points} in [${TIMER_SECONDS - 6}, ${TIMER_SECONDS}]`,
+      Number.isFinite(p?.points) && p.points >= TIMER_SECONDS - 6 && p.points <= TIMER_SECONDS,
+      JSON.stringify(p)?.slice(0, 200)
+    )
+    const scoreRows = Array.isArray(p?.score) ? p.score : []
+    const gCum = scoreRows.find((s) => s?.username === guesserBot.username)?.points
+    check(
+      `turn ${turnsPlayed}: cumulative score tracks awarded points (${gCum} === ${pointsSoFar + (typeof p?.points === 'number' ? p.points : 0)})`,
+      Number.isInteger(gCum) && gCum === pointsSoFar + (typeof p?.points === 'number' ? p.points : 0),
+      JSON.stringify(p?.score)
+    )
+    pointsSoFar += typeof p?.points === 'number' ? p.points : 0
+    // Consume the drawer's broadcast twin of turn:end so stale copies never
+    // leak into a later wait (the twin bot guesses next turn).
+    for (const e of drawerBot.log) {
+      if (e.event === 'turn:end' && !e.consumed) e.consumed = true
+    }
+
+    // 6e. final turn -> the natural `game:end`; otherwise loop on to the
+    //     next turn:start.
+    if (turnsPlayed >= totalTurns) {
+      const fin = await waitFor(guesserBot, 'game:end', null, STEP_TIMEOUT_MS, 'final game:end')
+      ended = fin.payload
+      endedBot = guesserBot
+      break
+    }
   }
   if (!ended) failNow(`never saw game:end after ${turnsPlayed} turns (totalTurns=${totalTurns})`)
   check('natural end: game:end arrived after all turns', turnsPlayed === totalTurns, `played=${turnsPlayed} turns=${totalTurns}`)
@@ -414,25 +473,28 @@ async function main() {
     console.log(`[WIRE] ${e.event} -> ${JSON.stringify(e.payload)?.slice(0, 300)}`)
   }
 
-  // 7. game:end payload + the scoring proof: a correct guess scores the turn's
-  //    REMAINING seconds. Guesses land ~immediately after each turn:start, so
-  //    the total must sit in [24*N, 30*N] for TIMER_SECONDS=30 — this fails on
-  //    fixed-point scoring (e.g. 10/turn), zero scoring, or doubled scoring.
-  const score = ended?.score
+  // 7. natural-end payload + the total scoring proof. The SYNC game:end is
+  //    minimal {turnsPlayed} (observed wire shape); per-turn points (the
+  //    remaining seconds) were asserted in the loop — the total must sit in
+  //    [(TIMER-6)*N, TIMER*N], which fails on fixed-point scoring (e.g.
+  //    10/turn), zero scoring, or doubled scoring.
   check(
-    'game:end payload shape: {score:[n,n], round, turns}',
-    Array.isArray(score) &&
-      score.length === 2 &&
-      score.every((n) => Number.isFinite(n) && n >= 0) &&
-      ended.round === totalTurns &&
-      ended.turns === totalTurns,
+    'game:end payload (sync shape): {turnsPlayed} === total turns',
+    Number.isInteger(ended?.turnsPlayed) && ended.turnsPlayed === totalTurns,
     JSON.stringify(ended)
   )
-  const total = Array.isArray(score) ? score[0] + score[1] : 0
   check(
-    `scoring: total ${total} matches remaining-seconds for ${totalTurns} turns of ${TIMER_SECONDS}s (band [${24 * totalTurns}, ${30 * totalTurns}])`,
-    total >= 24 * totalTurns && total <= 30 * totalTurns,
-    `score=${JSON.stringify(score)}`
+    `scoring total: ${pointsSoFar} points over ${totalTurns} turns in [${(TIMER_SECONDS - 6) * totalTurns}, ${TIMER_SECONDS * totalTurns}] (remaining-seconds scoring)`,
+    pointsSoFar >= (TIMER_SECONDS - 6) * totalTurns && pointsSoFar <= TIMER_SECONDS * totalTurns,
+    `pointsSoFar=${pointsSoFar}`
+  )
+  // game:end is a broadcast — the twin bot's copy must have arrived too.
+  const twinBot = endedBot === A ? B : A
+  const endedTwin = (await waitFor(twinBot, 'game:end', null, STEP_TIMEOUT_MS, 'game:end twin')).payload
+  check(
+    'natural end: game:end broadcast to BOTH bots',
+    endedTwin != null && typeof endedTwin === 'object',
+    JSON.stringify(endedTwin)
   )
 
   // 8. the preservation proof: async-only events NEVER fired for sync bots
