@@ -70,6 +70,15 @@
 //     (assumption 9 — rules state has already advanced to the next round).
 //   - GameRoom gets advanceDelayMs from ROUND_ADVANCE_MS env (default 60000;
 //     non-finite/negative falls back) so smoke.mjs can exercise the wait.
+//
+// Async-play (PLAN-async-play step 3): device identity.
+//   - `player:identify {deviceId}` arrives once per connection (client step
+//     2), typically BEFORE profile:set — the deviceId is held in a per-socket
+//     Map until the profile entry exists, then rides along with it (merged
+//     in-place if identify lands after profile:set). Invalid payloads are
+//     silently ignored. `sockets`/`profiles`/`games` stay keyed by socket.id
+//     for live relay; identity-based re-keying is later steps' work
+//     (doc 01 §1.2, §5.2-4).
 
 import { RULES, applyGuess } from './rules.js'
 import { COUNTRIES } from '../shared/countries.js'
@@ -159,8 +168,12 @@ export function register(io, { now } = {}) {
   // ({room, players: [socketId, socketId]}) so either side can look up their
   // game and validate drawer/guesser identity.
   const sockets = new Map() // socket.id -> socket
-  const profiles = new Map() // socket.id -> {username, countryCode, flag, flagUrl}
+  const profiles = new Map() // socket.id -> {username, countryCode, flag, flagUrl, deviceId}
   const games = new Map() // socket.id -> {room, players}
+  // Async-play step 3: persistent device identity (doc 01 §1.2, §5.2-4).
+  // `player:identify` typically arrives BEFORE profile:set, so the deviceId
+  // is held here keyed by socket.id and merged into the profile entry on set.
+  const deviceIds = new Map() // socket.id -> deviceId (string)
 
   const limiterFor = (socketId) => {
     let limiter = limiters.get(socketId)
@@ -253,6 +266,23 @@ export function register(io, { now } = {}) {
   io.on('connection', (socket) => {
     sockets.set(socket.id, socket)
 
+    // ---- Async-play step 3: device identity ----
+    // Binds the socket to a persistent deviceId (emitted once per connection
+    // by the client, typically before profile:set). Invalid payloads are
+    // silently ignored (consistent with the malformed-event policy). The
+    // value is held here until profile:set merges it into the profile entry
+    // (or merged in-place if it already exists). Live relay stays keyed by
+    // socket.id — identity-based re-keying is later steps' work.
+    socket.on('player:identify', (payload = {}) => {
+      const raw = payload?.deviceId
+      if (typeof raw !== 'string') return
+      const deviceId = raw.trim()
+      if (!deviceId || deviceId.length > 128) return // sanity bound; ignore
+      deviceIds.set(socket.id, deviceId)
+      const profile = profiles.get(socket.id)
+      if (profile) profile.deviceId = deviceId
+    })
+
     // ---- Step 7a: timer preference layer ----
     socket.on('timer:set', (payload = {}) => {
       const seconds = payload?.seconds
@@ -288,6 +318,7 @@ export function register(io, { now } = {}) {
         countryCode: country.code,
         flag: country.flag ?? null,
         flagUrl: country.flagUrl ?? null,
+        deviceId: deviceIds.get(socket.id) ?? null, // async-play step 3
       })
     })
 
@@ -405,6 +436,7 @@ export function register(io, { now } = {}) {
       // Step 7b cleanup: profile + socket registry, pairing leave, game abort.
       profiles.delete(socket.id)
       sockets.delete(socket.id)
+      deviceIds.delete(socket.id) // async-play step 3
       pairing.leave(socket.id)
       const entry = games.get(socket.id)
       games.delete(socket.id)
@@ -415,5 +447,5 @@ export function register(io, { now } = {}) {
     })
   })
 
-  return { prefs, limiters }
+  return { prefs, limiters, deviceIds } // deviceIds: async-play step 3 (tests/later steps)
 }
