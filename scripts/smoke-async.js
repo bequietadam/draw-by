@@ -1,4 +1,6 @@
 // scripts/smoke-async.js — PLAN-async-play step 14: async Bundle-A loop smoke.
+// (PLAN-game-modes step 3: RUN 1/RUN 2 re-pointed at EXPLICIT-async pairing —
+//  match:quick {mode:'async'} — no dependency on the 9b conversion.)
 //
 // Two runs against self-spawned server children (fresh child PER RUN, port 3000,
 // ROUND_ADVANCE_MS=200 env), driven by socket.io-client bots:
@@ -10,20 +12,19 @@
 //   + submits, the guesser bot closes/reconnects/guesses. The observed seat
 //   order is logged per run ([SEATS] lines).
 //
-//   RUN 1 (ASYNC-OK) — the Bundle A loop:
-//     - A+B pair (A queues first -> deterministic players[0] seat).
-//     - drawerBot draws PRE-conversion strokes (sync relay; the step-9b tap
-//       records them under <code>:rec — conversion PRESERVES recordings,
-//       verified in handlers.js).
-//     - guesserBot.close() -> the live sync game CONVERTS to async (step 9b:
-//       state extracted, :rec preserved, GameRoom silenced, asyncRooms-marked,
-//       endsAt = preserved drawing deadline). No event goes to drawerBot;
-//       CONVERSION_SETTLE_MS covers the hop.
-//     - drawerBot draws MORE strokes (recorded) -> drawerBot game:submit (no
-//       payload; async-only). KNOWN RISK: if conversion had not landed, submit
-//       no-ops and the guesserBot reconnect gets NO snapshot (fetch-on-connect
-//       gate stays shut for live sync games) — the snapshot wait fails loudly
-//       instead of hanging.
+//   RUN 1 (ASYNC-OK) — the Bundle A loop, EXPLICIT-async entry (game-modes
+//   step 3: NO dependency on the 9b conversion):
+//     - A+B pair via `match:quick {mode:'async'}` (A queues first ->
+//       deterministic players[0] seat): the game is async FROM MATCH TIME
+//       (startGame 8b branch, X8 — asyncRooms-marked, no GameRoom, no
+//       conversion ever runs).
+//     - guesserBot.close() -> the async disconnect branch is NON-DESTRUCTIVE
+//       (presence out; profile, games entry and the room record stay). No
+//       event goes to drawerBot.
+//     - drawerBot draws ALL strokes — every tap is recorded under <code>:rec
+//       by the async game:draw gate (async games have NO live game:stroke
+//       relay; the guesser sees them via the seal's room:updated / snapshot
+//       `segments`) -> drawerBot game:submit (no payload; async-only seal).
 //     - guesserBot reconnects (fresh socket, SAME deviceId) + identify/profile
 //       -> room:snapshot (guesser copy: phase='guessing', deadline=null,
 //       segments>=1, NO word).
@@ -40,7 +41,9 @@
 //       TIMER_SECONDS] + segments empty (D-2 :rec truncate at resolution).
 //
 //   RUN 2 (ASYNC-TIMEOUT-OK) — deadline expiry auto-resolution:
-//     - Fresh child; same role-adapted flow through the guesserBot's
+//     - Fresh child; same EXPLICIT-async entry + role-adapted flow: the
+//       guesser goes offline while the drawer draws (non-destructive async
+//       disconnect), the seal lands, then the guesser reconnects and arms
 //       game:startRound (endsAt = +30s).
 //     - guesserBot.close() -> ABSENT mid-guess-window (drawerBot stays online).
 //     - endsAt passes -> the periodic store sweeper (index.js onSweep ->
@@ -80,7 +83,6 @@ const OVERALL_DEADLINE_MS = 180_000 // hard guard: never hang (run1 ~12s + run2 
 const STEP_TIMEOUT_MS = 15_000 // per-event wait
 const RESOLVE_TIMEOUT_MS = 80_000 // run 2: endsAt (30s) + periodic-sweeper interval budget
 const SPAWN_WAIT_MS = 15_000 // server listen wait
-const CONVERSION_SETTLE_MS = 600 // disconnect -> async conversion settle (handlers run sync server-side)
 const STROKE_SPACING_MS = 70 // rate-limiter-friendly tap spacing
 
 const results = [] // {ok, label}
@@ -290,9 +292,9 @@ async function teardown(runBots) {
   }
 }
 
-// A handful of light taps (~70ms spacing; rate-limiter friendly). Pre-conversion
-// taps ride the sync relay AND the step-9b :rec tap; post-conversion taps are
-// recorded by the async branch only (no relay). Same payload shape either way.
+// A handful of light taps (~70ms spacing; rate-limiter friendly). Explicit-async:
+// EVERY tap is recorded under <code>:rec by the async game:draw gate — async
+// games have no live game:stroke relay to the guesser.
 async function drawStrokes(bot, count) {
   let last = null
   for (let i = 0; i < count; i += 1) {
@@ -304,7 +306,8 @@ async function drawStrokes(bot, count) {
   }
 }
 
-// Identify + timer preference + profile for both bots, quick-match pairing,
+// Identify + timer preference + profile for both bots, EXPLICIT-async quick-match
+// pairing (`match:quick {mode:'async'}`),
 // round-1 turn:start assertions. The round-1 drawer is RANDOM (rules.js
 // createGame: drawerPick < 0.5 ? 0 : 1), so the seat is determined from the
 // turn:start payloads (smoke-sync.js pattern) and the flow adapts — never
@@ -327,9 +330,11 @@ async function pairAndStart(io, label) {
   }
 
   // A queues first -> deterministic players[0] seat (smoke-sync pattern).
-  A.socket.emit('match:quick')
+  // Explicit-async pairing (game-modes step 3): mode 'async' -> the startGame
+  // async branch from match time (X8); no conversion is involved.
+  A.socket.emit('match:quick', { mode: 'async' })
   await sleep(150)
-  B.socket.emit('match:quick')
+  B.socket.emit('match:quick', { mode: 'async' })
 
   const pairedA = (await waitFor(A, 'paired', null, STEP_TIMEOUT_MS, `${label} paired A`)).payload
   const pairedB = (await waitFor(B, 'paired', null, STEP_TIMEOUT_MS, `${label} paired B`)).payload
@@ -387,25 +392,22 @@ async function runGuessRound(io) {
   const guesserName = guesserBot.name // 'A' or 'B' — the reconnecting identity
   const guesserUsername = guesserBot.username
 
-  // Pre-conversion strokes: sync relay to the guesser + recorded by the 9b tap.
-  await drawStrokes(drawerBot, 3)
-
-  // The GUESSER goes offline -> the live sync game CONVERTS to async (9b). No
-  // wire event goes to the drawer; the conversion itself is synchronous in the
-  // server's disconnect handler — the settle sleep only covers the close hop.
+  // The GUESSER goes offline BEFORE drawing — the async disconnect branch is
+  // non-destructive (presence out; entry/profile/record/:rec stay), so the
+  // game keeps running for the drawer. No conversion: the entry was async from
+  // match time. No wire event goes to the drawer.
   guesserBot.socket.close()
-  await sleep(CONVERSION_SETTLE_MS)
 
-  // Post-conversion strokes: recorded under <code>:rec (async drawer only).
-  await drawStrokes(drawerBot, 10)
+  // ALL strokes ride the async game:draw gate — recorded under <code>:rec,
+  // no live relay (the guesser sees them via the seal/snapshot `segments`).
+  await drawStrokes(drawerBot, 13)
 
-  // The drawer submits early ("send it") — async-only, no payload. If conversion
-  // had not landed this no-ops; the guesser's reconnect then gets no snapshot and
-  // the wait fails loudly (the segments/phase assertions below are the proof).
+  // The drawer submits early ("send it") — async-only, no payload -> seal
+  // (subPhase 'guessing'). The guesser's reconnect snapshot below is the proof.
   drawerBot.socket.emit('game:submit')
 
   // The guesser reconnects: fresh socket, SAME deviceId -> identify/profile
-  // trigger the fetch-on-connect snapshot for the async/converted game.
+  // trigger the fetch-on-connect snapshot for the explicit-async game.
   const G2 = await connectBot(io, guesserName, guesserUsername)
   runBots.push(G2)
   G2.socket.emit('player:identify', { deviceId: deviceIdFor(guesserName) })
@@ -564,11 +566,11 @@ async function runTimeoutRound(io) {
   const guesserName = guesserBot.name // 'A' or 'B' — the reconnecting identity
   const guesserUsername = guesserBot.username
 
-  // Same role-adapted flow as run 1 through the guesser's startRound.
-  await drawStrokes(drawerBot, 3) // pre-conversion (recorded by the 9b tap)
-  guesserBot.socket.close() // conversion trigger
-  await sleep(CONVERSION_SETTLE_MS)
-  await drawStrokes(drawerBot, 8) // post-conversion (recorded under <code>:rec)
+  // Same role-adapted flow as run 1 through the guesser's startRound: the
+  // guesser goes offline on the explicit-async entry (non-destructive
+  // disconnect), all strokes recorded under <code>:rec, then the seal.
+  guesserBot.socket.close()
+  await drawStrokes(drawerBot, 11)
   drawerBot.socket.emit('game:submit') // seal -> subPhase 'guessing', endsAt null
 
   const G2 = await connectBot(io, guesserName, guesserUsername)
