@@ -707,8 +707,9 @@ export function register(io, { now } = {}) {
     // by the client, typically before profile:set). Invalid payloads are
     // silently ignored (consistent with the malformed-event policy). The
     // value is held here until profile:set merges it into the profile entry
-    // (or merged in-place if it already exists). Live relay stays keyed by
-    // socket.id — identity-based re-keying is later steps' work.
+    // (or merged in-place if it already exists). Async-play step 18: live
+    // relay is STILL keyed by socket.id, but a RECONNECTED socket now gets
+    // its games entry re-keyed to its fresh id here (see below).
     socket.on('player:identify', (payload = {}) => {
       const raw = payload?.deviceId
       if (typeof raw !== 'string') return
@@ -717,6 +718,36 @@ export function register(io, { now } = {}) {
       deviceIds.set(socket.id, deviceId)
       const profile = profiles.get(socket.id)
       if (profile) profile.deviceId = deviceId
+      // Async-play step 18: identity-based re-keying. `games` is keyed by the
+      // ORIGINAL socket id (only startGame ever sets it), so a RECONNECTED
+      // socket (fresh id, same deviceId) missed every action handler's
+      // `games.get(socket.id)` — the snapshot READ path worked (deviceId
+      // scan in maybeSendSnapshot) but actions (game:submit / game:guess /
+      // game:startRound / game:draw) did not. On a deviceId match, move the
+      // entry under this socket's id, drop the stale key, and update the
+      // players[] slot that held it (action auth compares players[] against
+      // socket.id). Stale disconnects after re-keying are harmless: the old
+      // sid's disconnect `games.get` misses, so it falls through to the
+      // generic cleanup (all keyed by the dead sid — games.delete(oldSid)
+      // is a no-op) and NEVER reaches the async/9b/abort branches, so the
+      // async game is not corrupted or aborted. SYNC entries are re-keyed
+      // too: skipping them would strand a game whose 9b conversion lands
+      // AFTER identify already ran (conversion keeps the entry under the old
+      // sid); a live sync game whose player re-identifies simply keeps
+      // playing (its async gates stay shut — no snapshot, no async routing).
+      for (const [key, candidate] of games.entries()) {
+        if (key === socket.id) continue
+        if (!Array.isArray(candidate.deviceIds)) continue
+        const idx = candidate.deviceIds.indexOf(deviceId)
+        if (idx === -1) continue
+        const staleSid = candidate.players[idx]
+        games.set(socket.id, candidate)
+        if (staleSid !== socket.id) {
+          games.delete(staleSid)
+          candidate.players[idx] = socket.id
+        }
+        break // first match wins (same order as maybeSendSnapshot's scan)
+      }
       // Async-play step 10: keep the games entry's device ids fresh (pairing
       // may have preceded identify) and resume any async game for this device.
       const entry = games.get(socket.id)
