@@ -53,6 +53,17 @@
 //   get waitingForNext() true while the room holds the next turn behind the
 //                 both-ready wait (auto-advance timer pending).
 //   abort()       player disconnected: clear all timers, silence the room.
+//   pause()       freeze in place (A4): sets the paused flag and clears the
+//                 turn/advance timers; guess/tick/giveUp/markRoundReady are
+//                 no-ops while paused (X4 fence — the handler-side relay
+//                 fence is step 5). Emits nothing; idempotent.
+//   resume()      unfreeze (X2: the ABSOLUTE deadline survives the pause):
+//                 future deadline → timer re-armed for the remaining ms,
+//                 past deadline → resolved as a timeout via tick(now),
+//                 unlimited → no timer. Returns 'resumed' |
+//                 'expired-resolved' | 'ended' (ended = game over or
+//                 aborted). A resume during the round-end wait restarts it
+//                 fresh (vote slots reset, full advanceDelayMs re-armed).
 //
 // Timers: one setTimeout per turn (timerSeconds * 1000, or `timeoutMs` when
 // overridden), plus one unref'd round-advance timer during the round-end wait
@@ -85,6 +96,7 @@ export class GameRoom {
     this.advanceTimer = null; // pending round auto-advance (round-end wait)
     this.roundReady = [false, false]; // round:next votes during the wait
     this.aborted = false;
+    this.paused = false; // pause()/resume() freeze flag (step 4; additive)
     this.#startTurn();
   }
 
@@ -159,7 +171,7 @@ export class GameRoom {
 
   #onTimeout() {
     this.turnTimer = null;
-    if (this.aborted || this.state.phase !== 'playing') return;
+    if (this.aborted || this.paused || this.state.phase !== 'playing') return;
     // Force the rules check with the state's own deadline so the expiry is
     // deterministic even when `timeoutMs` shortened the real delay.
     this.tick(this.state.deadline ?? Date.now());
@@ -211,7 +223,7 @@ export class GameRoom {
   // the turn (correct or not is decided by the rules; only a match changes
   // state). Who may guess is enforced by the Step 7 handlers, not here.
   guess(text) {
-    if (this.aborted || this.state.phase !== 'playing') return false;
+    if (this.aborted || this.paused || this.state.phase !== 'playing') return false;
     const before = this.state;
     const next = rules.applyGuess(before, text);
     if (next.round === before.round && next.phase === before.phase) return false;
@@ -224,7 +236,7 @@ export class GameRoom {
   // rules.giveUp and emit turn:end with guesserCorrect:false + word to BOTH
   // players (broadcast). Returns true when the giveup was applied.
   giveUp() {
-    if (this.aborted || this.state.phase !== 'playing') return false;
+    if (this.aborted || this.paused || this.state.phase !== 'playing') return false;
     const before = this.state;
     this.state = rules.giveUp(before);
     this.#onTurnEnded(before, true, 'giveup');
@@ -233,7 +245,7 @@ export class GameRoom {
 
   // Caller-driven clock. Unlimited mode never expires (rules.tick guards it).
   tick(now = Date.now()) {
-    if (this.aborted || this.state.phase !== 'playing') return;
+    if (this.aborted || this.paused || this.state.phase !== 'playing') return;
     const before = this.state;
     const next = rules.tick(before, now);
     if (next.round === before.round && next.phase === before.phase) return;
@@ -252,7 +264,7 @@ export class GameRoom {
   // advance timer is cleared and the next turn starts immediately.
   // Idempotent per wait; returns true when the vote was accepted.
   markRoundReady(playerIndex) {
-    if (this.aborted || !this.#waiting) return false;
+    if (this.aborted || this.paused || !this.#waiting) return false;
     if (playerIndex !== 0 && playerIndex !== 1) return false;
     this.roundReady[playerIndex] = true;
     if (this.roundReady[0] && this.roundReady[1]) {
@@ -268,5 +280,62 @@ export class GameRoom {
     this.aborted = true;
     this.#clearTimer();
     this.#clearAdvanceTimer();
+  }
+
+  // --- pause / resume (step 4 — additive; the handlers wire these in step 5)
+
+  // Freeze IN PLACE (A4): the entry + this GameRoom stay in the in-memory
+  // games Map; set the paused flag and clear BOTH timers. While paused the
+  // in-game mutators (guess/tick/giveUp/markRoundReady) are no-ops (X4
+  // fence). Emits nothing — the handlers emit `room:paused` themselves
+  // (step 5). Idempotent; unused by handlers until step 5.
+  pause() {
+    this.paused = true;
+    this.#clearTimer();
+    this.#clearAdvanceTimer();
+  }
+
+  // Unfreeze (A4/X2): re-arm from the ABSOLUTE deadline preserved in state —
+  // a fresh full turn window is deliberately NOT handed out (time advantage).
+  // Returns 'resumed' (timer re-armed / round-end wait restarted / unlimited
+  // mode has no timer), 'expired-resolved' (the past deadline was resolved as
+  // a timeout via tick() and the turn-end flow ran), or 'ended' (game already
+  // over or room aborted — nothing to resume).
+  resume() {
+    if (this.aborted || this.state.phase === 'ended') return 'ended';
+    if (!this.paused) return 'resumed'; // idempotent
+    this.paused = false;
+    const s = this.state;
+    if (this.#waiting) {
+      // Paused during the round-end wait: restart it fresh — vote slots
+      // cleared (a pre-pause vote does not carry into the resumed wait) and
+      // the full advanceDelayMs re-armed.
+      this.roundReady = [false, false];
+      this.#clearAdvanceTimer();
+      this.advanceTimer = setTimeout(() => {
+        this.advanceTimer = null;
+        if (this.aborted || this.paused) return; // a fired timer survives clearTimeout
+        this.#startTurn(); // auto-advance
+      }, this.advanceDelayMs);
+      if (typeof this.advanceTimer.unref === 'function') this.advanceTimer.unref();
+      return 'resumed';
+    }
+    // Playing: unlimited mode keeps deadline === null — no timer to re-arm.
+    if (s.timerSeconds === rules.RULES.UNLIMITED || s.deadline === null) {
+      return 'resumed';
+    }
+    const remaining = s.deadline - Date.now();
+    if (remaining <= 0) {
+      // Past deadline: resolve immediately as a timeout (X2). paused was
+      // cleared first so the fence does not block this tick(); the normal
+      // turn-end flow runs (turn:end + round wait, or game:end when final).
+      this.tick(s.deadline);
+      return this.state.phase === 'ended' ? 'ended' : 'expired-resolved';
+    }
+    // Future deadline: re-arm the turn timer for the REMAINING ms only.
+    this.#clearTimer();
+    this.turnTimer = setTimeout(() => this.#onTimeout(), remaining);
+    if (typeof this.turnTimer.unref === 'function') this.turnTimer.unref();
+    return 'resumed';
   }
 }
