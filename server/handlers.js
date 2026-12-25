@@ -269,6 +269,13 @@ export function isValidTimerSeconds(seconds) {
   return seconds === RULES.UNLIMITED || RULES.TIMER_OPTIONS.includes(seconds)
 }
 
+/** Fail-safe game-mode normalization (game-modes A1): 'async' ONLY if exactly
+ * 'async', else 'sync' — an absent/malformed lobby payload can never create an
+ * async game. Mirrors pairing.js's private helper; handlers own entry.mode. */
+function normalizeMode(mode) {
+  return mode === 'async' ? 'async' : 'sync'
+}
+
 /**
  * Per-connection punitive rate limiter for `timer:set` attempts.
  * Pure factory with an injectable clock (default Date.now) for tests.
@@ -615,11 +622,13 @@ export function register(io, { now } = {}) {
   // clients know their seats before GameRoom's constructor fires turn:start).
   // `code` is the room code when the game came from a room (null for
   // quick-match) — async-play step 5: it keys the room's async record.
-  const startGame = (idA, idB, code = null) => {
+  // `mode` ('sync'|'async') rides on the entry (game-modes A1): explicit
+  // async games take the async branch BELOW from match time (X8).
+  const startGame = (idA, idB, code = null, mode = 'sync') => {
     if (!profiles.has(idA) || !profiles.has(idB)) return
     sendPaired(idA, idB)
     sendPaired(idB, idA)
-    const entry = { room: null, players: [idA, idB], code }
+    const entry = { room: null, players: [idA, idB], code, mode: normalizeMode(mode) }
     games.set(idA, entry)
     games.set(idB, entry)
     // Async-play step 10: device ids for the fetch-on-connect lookup (may be
@@ -634,12 +643,14 @@ export function register(io, { now } = {}) {
     // ':rec' stays recordings-only). Room games already carry their code
     // (idempotent no-op here); the async branch below re-calls it harmlessly.
     ensureAsyncCode(entry)
-    // Async-play step 8b: mode branch (doc 01 §4.3) — if the counterpart
-    // socket is absent from `sockets`, run the game ASYNC instead of the
-    // live flow: no GameRoom is constructed (no live setTimeout, no
-    // both-ready wait); the round is a wall-clock record driven by
-    // asyncRound.js + the store sweeper. Sync (both live) is unchanged.
-    if (!(sockets.has(idA) && sockets.has(idB))) {
+    // Async-play step 8b: mode branch (doc 01 §4.3) — game-modes X8: explicit
+    // async games (entry.mode === 'async') take this SAME branch from match
+    // time; the socket-absent check remains as a defensive race net. Either
+    // way the game runs ASYNC instead of the live flow: no GameRoom is
+    // constructed (no live setTimeout, no both-ready wait); the round is a
+    // wall-clock record driven by asyncRound.js + the store sweeper. Sync
+    // (both live, mode 'sync') is unchanged.
+    if (entry.mode === 'async' || !(sockets.has(idA) && sockets.has(idB))) {
       const asyncCode = ensureAsyncCode(entry)
       asyncRooms.add(asyncCode)
       const state = createGame({ timerSeconds: gameTimerSeconds(idA, idB) })
@@ -801,15 +812,18 @@ export function register(io, { now } = {}) {
     })
 
     // ---- Step 7b: pairing (requires a stored profile — see header) ----
-    socket.on('match:quick', () => {
+    // game-modes: the lobby's mode rides the payload (A1/A2); fail-safe
+    // normalization means no/odd mode value is 'sync'.
+    socket.on('match:quick', (payload = {}) => {
       if (!profiles.has(socket.id)) return
-      const pair = pairing.quickMatch(socket.id)
-      if (pair) startGame(pair[0], pair[1])
+      const mode = normalizeMode(payload?.mode)
+      const pair = pairing.quickMatch(socket.id, mode)
+      if (pair) startGame(pair[0], pair[1], null, mode)
     })
 
-    socket.on('room:create', () => {
+    socket.on('room:create', (payload = {}) => {
       if (!profiles.has(socket.id)) return
-      const code = pairing.createRoom(socket.id)
+      const code = pairing.createRoom(socket.id, payload?.mode)
       if (!code) return // already in a room
       socket.emit('room:created', { code })
     })
@@ -819,7 +833,9 @@ export function register(io, { now } = {}) {
       const res = pairing.joinRoom(socket.id, payload?.code)
       // A truthy res means the joiner's code matched a real room, so it is
       // safe to carry it onto the entry (async-play step 5 record key).
-      if (res) startGame(res.host, res.guest, typeof payload.code === 'string' ? payload.code : null)
+      // game-modes A2: the joiner silently inherits the ROOM's mode (res.mode)
+      // — their own lobby selector is ignored for joining.
+      if (res) startGame(res.host, res.guest, typeof payload.code === 'string' ? payload.code : null, res.mode)
     })
 
     // ---- Step 7b: in-game relay ----
