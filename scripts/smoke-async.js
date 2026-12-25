@@ -3,37 +3,56 @@
 // Two runs against self-spawned server children (fresh child PER RUN, port 3000,
 // ROUND_ADVANCE_MS=200 env), driven by socket.io-client bots:
 //
+//   ROLE-ADAPTIVE SEATS (step 14 retry 2): the round-1 drawer is RANDOM
+//   (rules.js createGame has no seed wiring; drawerPick < 0.5 ? 0 : 1). The
+//   script reads each bot's turn:start payload (role/word — the smoke-sync
+//   pattern) and runs the flow against the ADAPTED roles: the drawer bot draws
+//   + submits, the guesser bot closes/reconnects/guesses. The observed seat
+//   order is logged per run ([SEATS] lines).
+//
 //   RUN 1 (ASYNC-OK) — the Bundle A loop:
-//     - A+B pair (A first -> deterministic players[0] seat); A is the round-1 drawer.
-//     - A draws PRE-conversion strokes (sync relay; the step-9b tap records them
-//       under <code>:rec — conversion PRESERVES recordings, verified in handlers.js).
-//     - B.close() -> the live sync game CONVERTS to async (step 9b: state extracted,
-//       :rec preserved, GameRoom silenced, asyncRooms-marked, endsAt = preserved
-//       drawing deadline). No event goes to A; CONVERSION_SETTLE_MS covers the hop.
-//     - A draws MORE strokes (recorded) -> A game:submit (no payload; async-only).
-//       KNOWN RISK: if conversion had not landed, submit no-ops and B's reconnect
-//       gets NO snapshot (fetch-on-connect gate stays shut for live sync games) —
-//       the snapshot wait fails loudly instead of hanging.
-//     - B reconnects (fresh socket, SAME deviceId) + identify/profile -> room:snapshot
-//       (guesser copy: phase='guessing', deadline=null, segments>=1, NO word).
-//     - B game:startRound (no payload) -> room:updated {guessStarted, endsAt ~+30s}.
-//     - B game:guess {text: word} (word via script memory, out-of-band) -> correct
-//       echo -> round resolves: phase still 'playing' (round 1 of N) -> targeted
-//       turn:start copies (B = new drawer WITH word, A = guesser WITHOUT word).
-//     - SCORE PROOF: the async wire carries no score at the turn:start seam, so B
-//       reconnects once more (third connection) -> snapshot carries the resolved
-//       record: exactly one score entry in [5, TIMER_SECONDS] + segments empty
-//       (D-2 :rec truncate at resolution).
+//     - A+B pair (A queues first -> deterministic players[0] seat).
+//     - drawerBot draws PRE-conversion strokes (sync relay; the step-9b tap
+//       records them under <code>:rec — conversion PRESERVES recordings,
+//       verified in handlers.js).
+//     - guesserBot.close() -> the live sync game CONVERTS to async (step 9b:
+//       state extracted, :rec preserved, GameRoom silenced, asyncRooms-marked,
+//       endsAt = preserved drawing deadline). No event goes to drawerBot;
+//       CONVERSION_SETTLE_MS covers the hop.
+//     - drawerBot draws MORE strokes (recorded) -> drawerBot game:submit (no
+//       payload; async-only). KNOWN RISK: if conversion had not landed, submit
+//       no-ops and the guesserBot reconnect gets NO snapshot (fetch-on-connect
+//       gate stays shut for live sync games) — the snapshot wait fails loudly
+//       instead of hanging.
+//     - guesserBot reconnects (fresh socket, SAME deviceId) + identify/profile
+//       -> room:snapshot (guesser copy: phase='guessing', deadline=null,
+//       segments>=1, NO word).
+//     - guesserBot game:startRound (no payload) -> room:updated
+//       {guessStarted, endsAt ~+30s}.
+//     - guesserBot game:guess {text: word} (word via script memory, out-of-band)
+//       -> correct echo -> round resolves: phase still 'playing' (round 1 of N)
+//       -> targeted turn:start copies (SEAT SWAP, rules.js advance: the round-1
+//       guesser becomes the round-2 DRAWER WITH the new word; the round-1
+//       drawer becomes the round-2 guesser WITHOUT word).
+//     - SCORE PROOF: the async wire carries no score at the turn:start seam, so
+//       the guesser bot reconnects once more (third connection) -> snapshot
+//       carries the resolved record: exactly one score entry in [5,
+//       TIMER_SECONDS] + segments empty (D-2 :rec truncate at resolution).
 //
 //   RUN 2 (ASYNC-TIMEOUT-OK) — deadline expiry auto-resolution:
-//     - Fresh child; same flow through B game:startRound (endsAt = +30s).
-//     - B.close() -> B ABSENT mid-guess-window (A stays online).
+//     - Fresh child; same role-adapted flow through the guesserBot's
+//       game:startRound (endsAt = +30s).
+//     - guesserBot.close() -> ABSENT mid-guess-window (drawerBot stays online).
 //     - endsAt passes -> the periodic store sweeper (index.js onSweep ->
-//       sweepDeadlines -> handlers.sweepResolve, step 17) truncates :rec and
-//       notifies online clients: A receives the targeted turn:start round-2 copy
-//       (guesser, no word) — real-time wait, RESOLVE_TIMEOUT_MS budget.
-//     - B reconnects -> snapshot shows the ADVANCED state (round 2, drawing) with
-//       segments EMPTY (sweepResolve truncated :rec).
+//       sweepDeadlines -> handlers.sweepResolve, step 17; roomStore sweep every
+//       60s) truncates :rec and notifies online clients: drawerBot receives the
+//       targeted turn:start round-2 copy (post-swap GUESSER, no word) —
+//       real-time wait, RESOLVE_TIMEOUT_MS budget.
+//     - The absent bot reconnects -> the snapshot expectations follow the
+//       ACTUAL post-swap seat: the round-1 guesser is the round-2 DRAWER (word
+//       present; a post-swap guesser would instead show NO word + D-4 waiting,
+//       endsAt null until startRound) with segments EMPTY (sweepResolve
+//       truncated :rec).
 //
 // BYTES/ROUND: each run logs the JSON byte length of the snapshot `segments`
 // (doc 01 §2.1 sanity check). The smoke's strokes are a handful of light taps —
@@ -286,8 +305,11 @@ async function drawStrokes(bot, count) {
 }
 
 // Identify + timer preference + profile for both bots, quick-match pairing,
-// round-1 turn:start assertions (A = drawer WITH word; B = guesser WITHOUT),
-// returns the word via script memory (out-of-band — never on B's wire).
+// round-1 turn:start assertions. The round-1 drawer is RANDOM (rules.js
+// createGame: drawerPick < 0.5 ? 0 : 1), so the seat is determined from the
+// turn:start payloads (smoke-sync.js pattern) and the flow adapts — never
+// assume A is the drawer. Returns the word via script memory (out-of-band —
+// never on the guesser's wire) plus which bot is the round-1 drawer/guesser.
 async function pairAndStart(io, label) {
   const runBots = []
   const A = await connectBot(io, 'A', 'SmokeA')
@@ -322,58 +344,74 @@ async function pairAndStart(io, label) {
   )
 
   const tsA = (await waitFor(A, 'turn:start', null, STEP_TIMEOUT_MS, `${label} turn:start A`)).payload
-  const word = tsA?.word
+  const tsB = (await waitFor(B, 'turn:start', null, STEP_TIMEOUT_MS, `${label} turn:start B`)).payload
+  // Role-adaptive seat determination (smoke-sync.js pattern): the first drawer
+  // is RANDOM — read the payloads, never assume. Exactly one copy carries
+  // role=drawer (with the word); the other is the guesser (NO word).
+  const drawerIsA = tsA?.role === 'drawer'
+  const drawerBot = drawerIsA ? A : B
+  const guesserBot = drawerIsA ? B : A
+  const dTs = drawerIsA ? tsA : tsB
+  const gTs = drawerIsA ? tsB : tsA
+  const word = dTs?.word
   check(
-    `${label}: round 1 — A is the drawer WITH the word`,
-    tsA?.role === 'drawer' && typeof word === 'string' && word.length > 0,
-    JSON.stringify(tsA)?.slice(0, 140)
+    `${label}: round 1 — the ${drawerIsA ? 'A' : 'B'} seat is the drawer WITH the word`,
+    dTs?.role === 'drawer' && typeof word === 'string' && word.length > 0,
+    JSON.stringify(dTs)?.slice(0, 140)
   )
   check(
     `${label}: round 1 — turns is a positive integer`,
-    Number.isInteger(tsA?.turns) && tsA.turns >= 1,
-    `turns=${tsA?.turns}`
+    Number.isInteger(dTs?.turns) && dTs.turns >= 1,
+    `turns=${dTs?.turns}`
   )
-  const tsB = (await waitFor(B, 'turn:start', null, STEP_TIMEOUT_MS, `${label} turn:start B`)).payload
   check(
-    `${label}: round 1 — B (guesser) has NO word`,
-    tsB?.role === 'guesser' && !('word' in tsB) && !JSON.stringify(tsB).includes(String(word)),
-    JSON.stringify(tsB)?.slice(0, 140)
+    `${label}: round 1 — the ${drawerIsA ? 'B' : 'A'} seat (guesser) has NO word`,
+    gTs?.role === 'guesser' && !('word' in gTs) && !JSON.stringify(gTs).includes(String(word)),
+    JSON.stringify(gTs)?.slice(0, 140)
   )
-  return { A, B, word, runBots }
+  console.log(
+    `[SEATS] ${label}: round-1 drawer = bot ${drawerIsA ? 'A' : 'B'}, ` +
+      `guesser = bot ${drawerIsA ? 'B' : 'A'} (random first drawer — flow adapts)`
+  )
+  return { A, B, word, runBots, drawerIsA, drawerBot, guesserBot }
 }
 
-// RUN 1 — Bundle A loop: A draws while B is offline (strokes recorded), B
-// reconnects -> room:snapshot, B guesses correctly -> round resolves with score.
+// RUN 1 — Bundle A loop (ROLE-ADAPTIVE): the round-1 drawer draws while the
+// guesser is offline (strokes recorded), the guesser reconnects -> room:snapshot,
+// guesses correctly -> round resolves with score. Seats are read from the
+// turn:start payloads (pairAndStart), never assumed.
 async function runGuessRound(io) {
-  console.log('\n=== RUN 1 — async guess round (B offline while A draws; reconnect + correct guess) ===')
+  console.log('\n=== RUN 1 — async guess round (guesser offline while drawer draws; reconnect + correct guess) ===')
   await spawnServer('run1')
-  const { A, B, word, runBots } = await pairAndStart(io, 'run1')
+  const { word, runBots, drawerBot, guesserBot } = await pairAndStart(io, 'run1')
+  const guesserName = guesserBot.name // 'A' or 'B' — the reconnecting identity
+  const guesserUsername = guesserBot.username
 
-  // Pre-conversion strokes: sync relay to B + recorded by the step-9b :rec tap.
-  await drawStrokes(A, 3)
+  // Pre-conversion strokes: sync relay to the guesser + recorded by the 9b tap.
+  await drawStrokes(drawerBot, 3)
 
-  // B goes offline -> the live sync game CONVERTS to async (9b). No wire event
-  // goes to A; the conversion itself is synchronous in the server's disconnect
-  // handler — the settle sleep only covers the client->server close hop.
-  B.socket.close()
+  // The GUESSER goes offline -> the live sync game CONVERTS to async (9b). No
+  // wire event goes to the drawer; the conversion itself is synchronous in the
+  // server's disconnect handler — the settle sleep only covers the close hop.
+  guesserBot.socket.close()
   await sleep(CONVERSION_SETTLE_MS)
 
   // Post-conversion strokes: recorded under <code>:rec (async drawer only).
-  await drawStrokes(A, 10)
+  await drawStrokes(drawerBot, 10)
 
-  // A submits early ("send it") — async-only, no payload. If conversion had not
-  // landed this no-ops; B's reconnect then gets no snapshot and the wait fails
-  // loudly (the segments/phase assertions below are the conversion proof).
-  A.socket.emit('game:submit')
+  // The drawer submits early ("send it") — async-only, no payload. If conversion
+  // had not landed this no-ops; the guesser's reconnect then gets no snapshot and
+  // the wait fails loudly (the segments/phase assertions below are the proof).
+  drawerBot.socket.emit('game:submit')
 
-  // B reconnects: fresh socket, SAME deviceId -> identify/profile trigger the
-  // fetch-on-connect snapshot for the async/converted game.
-  const B2 = await connectBot(io, 'B', 'SmokeB')
-  runBots.push(B2)
-  B2.socket.emit('player:identify', { deviceId: deviceIdFor('B') })
-  B2.socket.emit('profile:set', { username: 'SmokeB', countryCode: COUNTRY_CODE })
+  // The guesser reconnects: fresh socket, SAME deviceId -> identify/profile
+  // trigger the fetch-on-connect snapshot for the async/converted game.
+  const G2 = await connectBot(io, guesserName, guesserUsername)
+  runBots.push(G2)
+  G2.socket.emit('player:identify', { deviceId: deviceIdFor(guesserName) })
+  G2.socket.emit('profile:set', { username: guesserUsername, countryCode: COUNTRY_CODE })
 
-  const snap = (await waitFor(B2, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run1 B2 room:snapshot')).payload ?? {}
+  const snap = (await waitFor(G2, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run1 G2 room:snapshot')).payload ?? {}
   check(
     'run1: snapshot = sealed guessing state (phase=guessing, deadline=null — D-4)',
     snap.phase === 'guessing' && snap.deadline === null,
@@ -405,9 +443,10 @@ async function runGuessRound(io) {
       `density vs doc 01 §2.1 estimate (40-180 KB per busy 60s round)`
   )
 
-  // B starts the guess round -> room:updated (guesser only) with guessStarted + endsAt.
-  B2.socket.emit('game:startRound')
-  const ru = (await waitFor(B2, 'room:updated', null, STEP_TIMEOUT_MS, 'run1 room:updated startRound')).payload ?? {}
+  // The guesser starts the guess round -> room:updated (guesser only) with
+  // guessStarted + endsAt.
+  G2.socket.emit('game:startRound')
+  const ru = (await waitFor(G2, 'room:updated', null, STEP_TIMEOUT_MS, 'run1 room:updated startRound')).payload ?? {}
   check(
     `run1: startRound -> room:updated guessStarted=true + endsAt ~ now+${TIMER_SECONDS}s`,
     ru.guessStarted === true &&
@@ -422,66 +461,69 @@ async function runGuessRound(io) {
     JSON.stringify(ru)?.slice(0, 200)
   )
 
-  // B guesses correctly — word travels via script memory (out-of-band).
-  B2.socket.emit('game:guess', { text: word })
-  const echo = (await waitFor(B2, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'run1 correct-guess echo (B2)')).payload ?? {}
+  // The guesser guesses correctly — word travels via script memory (out-of-band).
+  G2.socket.emit('game:guess', { text: word })
+  const echo = (await waitFor(G2, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'run1 correct-guess echo (G2)')).payload ?? {}
   check(
     'run1: correct-guess echo correct:true + normalized text + guesser username',
     echo.correct === true &&
-      echo.username === 'SmokeB' &&
+      echo.username === guesserUsername &&
       echo.text === String(word).trim().toLowerCase().replace(/[^a-z]/g, ''),
     JSON.stringify(echo)?.slice(0, 200)
   )
-  const echoA = (await waitFor(A, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'run1 correct-guess echo (A)')).payload
+  const echoD = (await waitFor(drawerBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'run1 correct-guess echo (drawer)')).payload
   check(
-    'run1: drawer A also receives the correct-guess broadcast',
-    echoA?.correct === true && echoA?.username === 'SmokeB'
+    'run1: the online drawer also receives the correct-guess broadcast',
+    echoD?.correct === true && echoD?.username === guesserUsername
   )
 
   // Round resolves — the game is NOT over (round 1 of N) -> targeted turn:start
-  // copies (D-2 :rec truncated at resolution BEFORE the notify).
-  const resB = await waitFor(
-    B2,
+  // copies (D-2 :rec truncated at resolution BEFORE the notify). The SEAT SWAP
+  // (rules.js advance) makes the round-1 guesser (G2) the round-2 DRAWER with the
+  // new word, and the round-1 drawer (drawerBot, still online) the round-2
+  // guesser WITHOUT word.
+  const resG = await waitFor(
+    G2,
     ['turn:start', 'game:end'],
     (p, ev) => ev === 'game:end' || p?.round === 2,
     STEP_TIMEOUT_MS,
-    'run1 resolution (B2)'
+    'run1 resolution (guesser reconnect)'
   )
   check(
-    'run1: resolution -> turn:start round 2; B = NEW drawer WITH the word',
-    resB.event === 'turn:start' &&
-      resB.payload?.role === 'drawer' &&
-      typeof resB.payload?.word === 'string' &&
-      resB.payload.round === 2,
-    JSON.stringify(resB.payload)?.slice(0, 200)
+    'run1: resolution -> turn:start round 2; the round-1 guesser is the NEW drawer WITH the word',
+    resG.event === 'turn:start' &&
+      resG.payload?.role === 'drawer' &&
+      typeof resG.payload?.word === 'string' &&
+      resG.payload.round === 2,
+    JSON.stringify(resG.payload)?.slice(0, 200)
   )
-  const resA = await waitFor(
-    A,
+  const resD = await waitFor(
+    drawerBot,
     ['turn:start', 'game:end'],
     (p, ev) => ev === 'game:end' || p?.round === 2,
     STEP_TIMEOUT_MS,
-    'run1 resolution (A)'
+    'run1 resolution (online drawer)'
   )
   check(
-    'run1: A receives the guesser copy (round 2, NO word)',
-    resA.event === 'turn:start' &&
-      resA.payload?.role === 'guesser' &&
-      !('word' in resA.payload) &&
-      !JSON.stringify(resA.payload).includes(String(word)),
-    JSON.stringify(resA.payload)?.slice(0, 200)
+    'run1: the round-1 drawer receives the guesser copy (round 2, NO word)',
+    resD.event === 'turn:start' &&
+      resD.payload?.role === 'guesser' &&
+      !('word' in resD.payload) &&
+      !JSON.stringify(resD.payload).includes(String(word)),
+    JSON.stringify(resD.payload)?.slice(0, 200)
   )
 
-  // SCORE PROOF: the async turn:start seam carries no score — reconnect B once
-  // more (third connection) so the snapshot exposes the resolved record's score
-  // (exactly one entry scored in [5, TIMER_SECONDS]; the other 0) and the D-2
-  // truncation (segments empty after resolution).
-  B2.socket.close()
+  // SCORE PROOF: the async turn:start seam carries no score — reconnect the
+  // guesser once more (third connection) so the snapshot exposes the resolved
+  // record's score (exactly one entry scored in [5, TIMER_SECONDS]; the other 0)
+  // and the D-2 truncation (segments empty after resolution).
+  G2.socket.close()
   await sleep(300)
-  const B3 = await connectBot(io, 'B', 'SmokeB')
-  runBots.push(B3)
-  B3.socket.emit('player:identify', { deviceId: deviceIdFor('B') })
-  B3.socket.emit('profile:set', { username: 'SmokeB', countryCode: COUNTRY_CODE })
-  const snap2 = (await waitFor(B3, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run1 score-check snapshot')).payload ?? {}
+  const G3 = await connectBot(io, guesserName, guesserUsername)
+  runBots.push(G3)
+  G3.socket.emit('player:identify', { deviceId: deviceIdFor(guesserName) })
+  G3.socket.emit('profile:set', { username: guesserUsername, countryCode: COUNTRY_CODE })
+  const snap2 = (await waitFor(G3, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run1 score-check snapshot')).payload ?? {}
   const scoreArr = Array.isArray(snap2.score) ? snap2.score : []
   const scoreTotal = scoreArr.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
   check(
@@ -509,28 +551,31 @@ async function runGuessRound(io) {
   return { segCount, segBytes }
 }
 
-// RUN 2 — deadline expiry with B absent: the guess timer started by B's
-// game:startRound expires while B is offline -> the periodic store sweeper
-// auto-resolves the round as timeout (sweepResolve, step 17): :rec truncated +
-// online clients notified (A online -> targeted turn:start round-2 copy).
-// Real-time waits are expected (endsAt ~30s out + sweep interval).
+// RUN 2 — deadline expiry with the GUESSER absent (ROLE-ADAPTIVE): the guess
+// timer started by the guesser's game:startRound expires while the guesser is
+// offline -> the periodic store sweeper auto-resolves the round as timeout
+// (sweepResolve, step 17): :rec truncated + online clients notified (the online
+// DRAWER -> targeted turn:start round-2 copy, post-swap guesser role). Real-time
+// waits are expected (endsAt ~30s out + the 60s sweeper interval).
 async function runTimeoutRound(io) {
-  console.log('\n=== RUN 2 — deadline expires with B absent -> auto-resolve as timeout ===')
+  console.log('\n=== RUN 2 — deadline expires with the guesser absent -> auto-resolve as timeout ===')
   await spawnServer('run2')
-  const { A, B, word, runBots } = await pairAndStart(io, 'run2')
+  const { word, runBots, drawerBot, guesserBot } = await pairAndStart(io, 'run2')
+  const guesserName = guesserBot.name // 'A' or 'B' — the reconnecting identity
+  const guesserUsername = guesserBot.username
 
-  // Same flow as run 1 through B's startRound.
-  await drawStrokes(A, 3) // pre-conversion (recorded by the 9b tap)
-  B.socket.close() // conversion trigger
+  // Same role-adapted flow as run 1 through the guesser's startRound.
+  await drawStrokes(drawerBot, 3) // pre-conversion (recorded by the 9b tap)
+  guesserBot.socket.close() // conversion trigger
   await sleep(CONVERSION_SETTLE_MS)
-  await drawStrokes(A, 8) // post-conversion (recorded under <code>:rec)
-  A.socket.emit('game:submit') // seal -> subPhase 'guessing', endsAt null
+  await drawStrokes(drawerBot, 8) // post-conversion (recorded under <code>:rec)
+  drawerBot.socket.emit('game:submit') // seal -> subPhase 'guessing', endsAt null
 
-  const B2 = await connectBot(io, 'B', 'SmokeB')
-  runBots.push(B2)
-  B2.socket.emit('player:identify', { deviceId: deviceIdFor('B') })
-  B2.socket.emit('profile:set', { username: 'SmokeB', countryCode: COUNTRY_CODE })
-  const snap = (await waitFor(B2, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run2 B2 room:snapshot')).payload ?? {}
+  const G2 = await connectBot(io, guesserName, guesserUsername)
+  runBots.push(G2)
+  G2.socket.emit('player:identify', { deviceId: deviceIdFor(guesserName) })
+  G2.socket.emit('profile:set', { username: guesserUsername, countryCode: COUNTRY_CODE })
+  const snap = (await waitFor(G2, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run2 G2 room:snapshot')).payload ?? {}
   check(
     'run2: snapshot = sealed guessing state with recorded segments',
     snap.phase === 'guessing' &&
@@ -551,8 +596,8 @@ async function runTimeoutRound(io) {
       `${segBytes2} bytes — sweepResolve truncates :rec to 0 at the timeout resolution (D-2)`
   )
 
-  B2.socket.emit('game:startRound')
-  const ru = (await waitFor(B2, 'room:updated', null, STEP_TIMEOUT_MS, 'run2 room:updated startRound')).payload ?? {}
+  G2.socket.emit('game:startRound')
+  const ru = (await waitFor(G2, 'room:updated', null, STEP_TIMEOUT_MS, 'run2 room:updated startRound')).payload ?? {}
   check(
     `run2: startRound -> room:updated guessStarted=true + endsAt ~ now+${TIMER_SECONDS}s`,
     ru.guessStarted === true &&
@@ -562,28 +607,29 @@ async function runTimeoutRound(io) {
     JSON.stringify(ru)?.slice(0, 200)
   )
 
-  // B goes ABSENT mid-guess-window (A stays online). endsAt-null records never
-  // expire, so the startRound above is what arms the timeout.
-  B2.socket.close()
+  // The GUESSER goes ABSENT mid-guess-window (the drawer stays online).
+  // endsAt-null records never expire, so the startRound above is what arms the
+  // timeout.
+  G2.socket.close()
   console.log(
-    `[WAIT] B absent; waiting for endsAt expiry + periodic sweep ` +
+    `[WAIT] guesser absent; waiting for endsAt expiry + periodic sweep ` +
       `(budget ${RESOLVE_TIMEOUT_MS}ms; real-time wait expected)`
   )
   const res = await waitFor(
-    A,
+    drawerBot,
     ['turn:start', 'game:end'],
     (p, ev) => ev === 'game:end' || p?.round === 2,
     RESOLVE_TIMEOUT_MS,
-    'run2 sweep resolution (A)'
+    'run2 sweep resolution (drawer)'
   )
   check(
-    'run2: A (online) receives the timeout resolution notify',
+    'run2: the online drawer receives the timeout resolution notify',
     res.event === 'turn:start' || res.event === 'game:end',
     res.event
   )
   if (res.event === 'turn:start') {
     check(
-      'run2: resolution = turn:start round 2, A = guesser, NO word',
+      'run2: resolution = turn:start round 2; the round-1 drawer is now the GUESSER, NO word',
       res.payload?.round === 2 &&
         res.payload?.role === 'guesser' &&
         !('word' in res.payload) &&
@@ -598,16 +644,21 @@ async function runTimeoutRound(io) {
     )
   }
 
-  // B reconnects -> the snapshot must show the ADVANCED state (round advanced,
-  // fresh drawing phase) with :rec truncated (segments empty). The resolution
-  // swapped roles (A = round-2 guesser per the notify above), so B is the
-  // round-2 DRAWER: the snapshot carries role=drawer and the word (drawer
-  // discipline — guessers never do; secrecy is proven at the A-guesser seam).
-  const B3 = await connectBot(io, 'B', 'SmokeB')
-  runBots.push(B3)
-  B3.socket.emit('player:identify', { deviceId: deviceIdFor('B') })
-  B3.socket.emit('profile:set', { username: 'SmokeB', countryCode: COUNTRY_CODE })
-  const snap2 = (await waitFor(B3, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run2 B3 snapshot')).payload ?? {}
+  // The absent bot reconnects -> the snapshot must show the ADVANCED state
+  // (round advanced, fresh drawing phase) with :rec truncated (segments empty).
+  // The expectations follow the ACTUAL post-swap seat: the reconnecting bot was
+  // the round-1 GUESSER (the absent side), and the round-2 seat swap (rules.js
+  // advance: drawer: 1 - state.drawer) makes it the round-2 DRAWER — so the
+  // snapshot carries role=drawer + the word. (A post-swap GUESSER would instead
+  // show NO word + D-4 waiting — endsAt null until startRound; that branch is
+  // unreachable in this flow, the guesser always reconnects into the swapped
+  // drawer seat. Drawer discipline: secrecy is proven at the online drawer's
+  // guesser seam above, not here.)
+  const G3 = await connectBot(io, guesserName, guesserUsername)
+  runBots.push(G3)
+  G3.socket.emit('player:identify', { deviceId: deviceIdFor(guesserName) })
+  G3.socket.emit('profile:set', { username: guesserUsername, countryCode: COUNTRY_CODE })
+  const snap2 = (await waitFor(G3, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run2 G3 snapshot')).payload ?? {}
   check(
     'run2: reconnect snapshot shows the ADVANCED state (round 2, drawing, drawer)',
     snap2.round === 2 && snap2.phase === 'drawing' && snap2.role === 'drawer',
@@ -619,8 +670,9 @@ async function runTimeoutRound(io) {
     `segments=${snap2.segments?.length}`
   )
   // Drawer discipline: the round-2 drawer snapshot carries the word (guesser
-  // secrecy is proven at the A-guesser resolution seam above, not here — B3 is
-  // the drawer now). Mirrors run1's resolution check (typeof word === string).
+  // secrecy is proven at the online drawer's guesser seam above, not here — the
+  // reconnecting bot is the post-swap drawer, G3). Mirrors run1's resolution
+  // check (typeof word === string).
   check(
     'run2: drawer snapshot (advanced state) carries the word',
     typeof snap2.word === 'string',
