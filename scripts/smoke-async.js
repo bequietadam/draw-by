@@ -599,15 +599,18 @@ async function runTimeoutRound(io) {
   }
 
   // B reconnects -> the snapshot must show the ADVANCED state (round advanced,
-  // fresh drawing phase) with :rec truncated (segments empty).
+  // fresh drawing phase) with :rec truncated (segments empty). The resolution
+  // swapped roles (A = round-2 guesser per the notify above), so B is the
+  // round-2 DRAWER: the snapshot carries role=drawer and the word (drawer
+  // discipline — guessers never do; secrecy is proven at the A-guesser seam).
   const B3 = await connectBot(io, 'B', 'SmokeB')
   runBots.push(B3)
   B3.socket.emit('player:identify', { deviceId: deviceIdFor('B') })
   B3.socket.emit('profile:set', { username: 'SmokeB', countryCode: COUNTRY_CODE })
   const snap2 = (await waitFor(B3, 'room:snapshot', null, STEP_TIMEOUT_MS, 'run2 B3 snapshot')).payload ?? {}
   check(
-    'run2: reconnect snapshot shows the ADVANCED state (round 2, drawing, guesser)',
-    snap2.round === 2 && snap2.phase === 'drawing' && snap2.role === 'guesser',
+    'run2: reconnect snapshot shows the ADVANCED state (round 2, drawing, drawer)',
+    snap2.round === 2 && snap2.phase === 'drawing' && snap2.role === 'drawer',
     JSON.stringify(snap2)?.slice(0, 200)
   )
   check(
@@ -615,9 +618,13 @@ async function runTimeoutRound(io) {
     Array.isArray(snap2.segments) && snap2.segments.length === 0,
     `segments=${snap2.segments?.length}`
   )
+  // Drawer discipline: the round-2 drawer snapshot carries the word (guesser
+  // secrecy is proven at the A-guesser resolution seam above, not here — B3 is
+  // the drawer now). Mirrors run1's resolution check (typeof word === string).
   check(
-    'run2: guesser snapshot (advanced state) carries NO word',
-    !('word' in snap2) && !JSON.stringify(snap2).includes(String(word))
+    'run2: drawer snapshot (advanced state) carries the word',
+    typeof snap2.word === 'string',
+    `word type=${typeof snap2.word}`
   )
 
   const failed = results.filter((r) => !r.ok)
