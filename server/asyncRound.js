@@ -138,18 +138,29 @@ export function guessTurn(room, text, now = Date.now()) {
 }
 
 /**
- * Auto-resolve expired drawing/guessing phases as timeout. Called by the store
+ * Auto-resolve expired drawing/guessing phases. Called by the store
  * sweeper (Step 7) and on access. Non-async records, ended games, unexpired
  * turns, unlimited turns, and records waiting for the guesser (endsAt null,
- * D-4) are skipped — roomStore's idle TTL handles inactivity instead. Returns [{code, room}] for the
- * records updated; each is persisted via store.set (which also refreshes its
- * idle TTL, keeping active async rooms alive).
+ * D-4) are skipped — roomStore's idle TTL handles inactivity instead. Returns
+ * [{code, room, sealed?}] for the records updated; each is persisted via
+ * store.set (which also refreshes its idle TTL, keeping active async rooms
+ * alive). `sealed: true` marks an AUTO-SEALED drawing-phase expiry (step 15e,
+ * out-of-plan) — NOT a resolution: the caller's notify seam treats it like the
+ * game:submit seal (handlers.js sweepResolve's sealed branch).
  *
- * Resolution reuses rules.js: timed turns via tick(state, now) (endTurn with
- * guesserCorrect:false, then advance); unlimited-mode turns have
- * state.deadline === null so tick is inert — giveUp() ends the turn
- * mode-agnostically. A resolved turn advances to the next turn whose drawing
- * deadline is rules.js's `deadline` (null in unlimited = drawer must submit).
+ * Step 15e (out-of-plan, user-approved) BRANCH: a DRAWING-phase expiry
+ * auto-seals via submitTurn — the exact game:submit transition (recording
+ * sealed, subPhase 'guessing', endsAt/state.deadline null, guessStarted false;
+ * the guess timer is armed only by the guesser's game:startRound). NO
+ * timeout resolution, NO seat swap (rules.js tick/advance never runs here —
+ * seat swaps belong to round RESOLUTION only).
+ *
+ * GUESSING-phase expiry resolution is UNCHANGED and reuses rules.js: timed
+ * turns via tick(state, now) (endTurn with guesserCorrect:false, then
+ * advance); unlimited-mode turns have state.deadline === null so tick is
+ * inert — giveUp() ends the turn mode-agnostically. A resolved turn advances
+ * to the next turn whose drawing deadline is rules.js's `deadline` (null in
+ * unlimited = drawer must submit).
  */
 export function sweepDeadlines(store, now = Date.now()) {
   if (!store || typeof store.keys !== 'function' || typeof store.get !== 'function') return [];
@@ -159,6 +170,20 @@ export function sweepDeadlines(store, now = Date.now()) {
     if (!isAsyncRoom(room)) continue;
     if (room.state.phase !== 'playing') continue;
     if (typeof room.endsAt !== 'number' || now < room.endsAt) continue;
+    // Step 15e (out-of-plan, user-approved): DRAWING-phase expiry AUTO-SEALS —
+    // the same seal transition as the drawer's game:submit (submitTurn above):
+    // the recording is sealed, the round moves to subPhase 'guessing' and WAITS
+    // for the guesser (endsAt null, state.deadline null, guessStarted false —
+    // the guess timer is armed only by the guesser's game:startRound, exactly
+    // like the submit seal). NO timeout resolution and NO seat swap here:
+    // rules.js tick/giveUp (which end the turn and swap roles) run only at
+    // round RESOLUTION — the guessing-phase branch below is unchanged.
+    if (room.subPhase === 'drawing') {
+      const sealed = submitTurn(room, now);
+      store.set(code, sealed);
+      resolved.push({ code, room: sealed, sealed: true });
+      continue;
+    }
     const nextState = room.state.deadline === null ? giveUp(room.state) : tick(room.state, now);
     const nextRoom = afterTurnResolved(room, nextState);
     store.set(code, nextRoom);

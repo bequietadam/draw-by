@@ -61,6 +61,21 @@
 //       endsAt null until startRound) with segments EMPTY (sweepResolve
 //       truncated :rec).
 //
+//   RUN 3 (ASYNC-AUTOSEAL-OK, step 15e out-of-plan) — DRAWING-phase expiry
+//   AUTO-SEALS (the NEW semantics; run 2's GUESS-phase expiry test is
+//   UNCHANGED):
+//     - Fresh child; same EXPLICIT-async entry + role-adapted flow: the drawer
+//       draws a few strokes and NEVER submits; the guesser stays ONLINE
+//       through the drawing phase.
+//     - The drawing deadline expires -> the periodic store sweeper AUTO-SEALS
+//       the recording (identical to game:submit): the guesser receives
+//       room:updated {phase:'guessing', segments>=1, guessStarted=false,
+//       endsAt null} and NO seat-swap turn:start arrives on either bot (the
+//       drawer gets no room:updated — submit seals notify the guesser only).
+//     - The guesser then starts the round (D-4) and guesses correctly -> the
+//       EXISTING resolution path resolves the round (turn:start round 2 +
+//       seat swap via rules.js advance).
+//
 // BYTES/ROUND: each run logs the JSON byte length of the snapshot `segments`
 // (doc 01 §2.1 sanity check). The smoke's strokes are a handful of light taps —
 // far lighter than a busy 60s round (40-180 KB estimate); density is noted, and
@@ -83,9 +98,10 @@ const PORT = 3000 // server/index.js hardcodes this
 const TIMER_SECONDS = 30 // timer:set value -> timed game; guess scores remaining seconds
 const ROUND_ADVANCE_MS = '200' // handlers.js startGame env knob (sync path only; harmless here)
 const COUNTRY_CODE = 'AD' // valid shared/countries.js entry (required by profile:set)
-const OVERALL_DEADLINE_MS = 180_000 // hard guard: never hang (run1 ~12s + run2 ~40-60s)
+const OVERALL_DEADLINE_MS = 240_000 // hard guard: never hang (run1 ~12s + run2 ~40-80s + run3 ~35-70s)
 const STEP_TIMEOUT_MS = 15_000 // per-event wait
 const RESOLVE_TIMEOUT_MS = 80_000 // run 2: endsAt (30s) + periodic-sweeper interval budget
+const AUTOSEAL_TIMEOUT_MS = 70_000 // run 3: drawing endsAt (30s) + periodic-sweeper interval (60s) budget
 const SPAWN_WAIT_MS = 15_000 // server listen wait
 const STROKE_SPACING_MS = 70 // rate-limiter-friendly tap spacing
 
@@ -727,6 +743,125 @@ async function runTimeoutRound(io) {
   return { segBytes: segBytes2 }
 }
 
+// RUN 3 — DRAWING-phase expiry AUTO-SEALS (step 15e, out-of-plan user-approved):
+// the drawer draws but NEVER submits; the drawing deadline expires -> the
+// periodic store sweeper AUTO-SEALS the recording (identical to game:submit):
+// the guesser receives room:updated {phase:'guessing', segments} and NO
+// seat-swap turn:start arrives; then the guesser starts the round (D-4) and
+// guesses correctly — the EXISTING resolution path resolves the round (seat
+// swap via rules.js advance). Real-time waits expected (endsAt ~30s out + the
+// 60s sweeper interval budget). ROLE-ADAPTIVE seats — never hardcoded.
+async function runAutoSealRound(io) {
+  console.log('\n=== RUN 3 — drawing-phase expiry auto-seals (step 15e): guesser notified, NO seat swap, correct guess resolves ===')
+  await spawnServer('run3')
+  const { word, runBots, drawerBot, guesserBot } = await pairAndStart(io, 'run3')
+
+  // Role-adapted (SMOKE SEAT RULE): the drawer bot draws and NEVER submits;
+  // the guesser bot stays ONLINE through the drawing phase so the auto-seal
+  // notify is observable in real time.
+  await drawStrokes(drawerBot, 9)
+  const turnStartCount = (bot) => bot.log.filter((e) => e.event === 'turn:start').length
+
+  console.log(
+    `[WAIT] no submit — waiting for the drawing deadline (~now+${TIMER_SECONDS}s) to expire ` +
+      `+ the periodic sweep to AUTO-SEAL (budget ${AUTOSEAL_TIMEOUT_MS}ms; real-time wait expected)`
+  )
+  const seal = await waitFor(
+    guesserBot,
+    'room:updated',
+    (p) => p?.phase === 'guessing' && Array.isArray(p.segments) && p.segments.length >= 1,
+    AUTOSEAL_TIMEOUT_MS,
+    'run3 auto-seal room:updated (guesser)'
+  )
+  check(
+    'run3: drawing-phase expiry -> guesser receives room:updated {phase:guessing, segments>=1}',
+    seal.payload?.phase === 'guessing' &&
+      Array.isArray(seal.payload.segments) &&
+      seal.payload.segments.length >= 1,
+    JSON.stringify(seal.payload)?.slice(0, 200)
+  )
+  check(
+    'run3: auto-seal payload = the submit-seal shape (guessStarted=false, endsAt null, score array, NO word)',
+    seal.payload?.guessStarted === false &&
+      seal.payload?.endsAt === null &&
+      Array.isArray(seal.payload?.score) &&
+      !('word' in seal.payload) &&
+      !JSON.stringify(seal.payload).includes(String(word)),
+    JSON.stringify(seal.payload)?.slice(0, 200)
+  )
+  check(
+    'run3: NO seat swap — no turn:start beyond the round-1 pairing on either bot',
+    turnStartCount(drawerBot) === 1 && turnStartCount(guesserBot) === 1,
+    `drawer=${turnStartCount(drawerBot)} guesser=${turnStartCount(guesserBot)}`
+  )
+  check(
+    'run3: the drawer receives NO room:updated (auto-seal mirrors submit: guesser-only notify)',
+    !drawerBot.log.some((e) => e.event === 'room:updated'),
+    `${drawerBot.log.filter((e) => e.event === 'room:updated').length} room:updated event(s)`
+  )
+
+  // The guesser starts the guess round (D-4 Start-round flow) and guesses
+  // correctly — the EXISTING resolution path (game:submit is never involved).
+  guesserBot.socket.emit('game:startRound')
+  const ru = (await waitFor(guesserBot, 'room:updated', (p) => p?.guessStarted === true, STEP_TIMEOUT_MS, 'run3 startRound room:updated')).payload ?? {}
+  check(
+    `run3: startRound -> room:updated guessStarted=true + endsAt ~ now+${TIMER_SECONDS}s`,
+    ru.guessStarted === true &&
+      typeof ru.endsAt === 'number' &&
+      ru.endsAt > Date.now() + 20_000 &&
+      ru.endsAt <= Date.now() + (TIMER_SECONDS + 3) * 1000,
+    JSON.stringify(ru)?.slice(0, 200)
+  )
+
+  guesserBot.socket.emit('game:guess', { text: word })
+  const echo = (await waitFor(guesserBot, 'game:guess', (g) => g?.correct === true, STEP_TIMEOUT_MS, 'run3 correct-guess echo')).payload ?? {}
+  check(
+    'run3: correct-guess echo correct:true (word via script memory, out-of-band)',
+    echo?.correct === true &&
+      echo?.text === String(word).trim().toLowerCase().replace(/[^a-z]/g, ''),
+    JSON.stringify(echo)?.slice(0, 200)
+  )
+
+  const resG = await waitFor(
+    guesserBot,
+    ['turn:start', 'game:end'],
+    (p, ev) => ev === 'game:end' || p?.round === 2,
+    STEP_TIMEOUT_MS,
+    'run3 resolution (guesser)'
+  )
+  check(
+    'run3: resolution via the EXISTING path — turn:start round 2; the round-1 guesser is the NEW drawer WITH the word (seat swap)',
+    resG.event === 'turn:start' &&
+      resG.payload?.role === 'drawer' &&
+      typeof resG.payload?.word === 'string' &&
+      resG.payload.round === 2,
+    JSON.stringify(resG.payload)?.slice(0, 200)
+  )
+  const resD = await waitFor(
+    drawerBot,
+    ['turn:start', 'game:end'],
+    (p, ev) => ev === 'game:end' || p?.round === 2,
+    STEP_TIMEOUT_MS,
+    'run3 resolution (drawer)'
+  )
+  check(
+    'run3: the round-1 drawer receives the round-2 guesser copy (NO word)',
+    resD.event === 'turn:start' &&
+      resD.payload?.role === 'guesser' &&
+      !('word' in resD.payload) &&
+      !JSON.stringify(resD.payload).includes(String(word)),
+    JSON.stringify(resD.payload)?.slice(0, 200)
+  )
+
+  const failed = results.filter((r) => !r.ok)
+  if (failed.length) {
+    failNow(`run 3 FAILED (${failed.length}/${results.length} assertions): ${failed.map((f) => f.label).join(' | ')}`)
+  }
+  console.log('ASYNC-AUTOSEAL-OK')
+  await teardown(runBots)
+  return { sealSegments: seal.payload.segments.length }
+}
+
 async function main() {
   overallTimer = setTimeout(
     () => failNow(`overall deadline (${OVERALL_DEADLINE_MS}ms) exceeded`),
@@ -744,11 +879,13 @@ async function main() {
   const t0 = Date.now()
   const r1 = await runGuessRound(io)
   const r2 = await runTimeoutRound(io)
+  const r3 = await runAutoSealRound(io)
 
   clearTimeout(overallTimer)
   console.log(
     `\n[SUMMARY] run1 recorded ${r1.segCount} strokes / ${r1.segBytes} bytes; ` +
       `run2 pre-timeout recording ${r2.segBytes} bytes (truncated to 0 at resolution); ` +
+      `run3 auto-sealed after drawing expiry (${r3.sealSegments} segments); ` +
       `elapsed ${Math.round((Date.now() - t0) / 100) / 10}s; ` +
       `${results.length} assertions, 0 failed`
   )

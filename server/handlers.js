@@ -197,8 +197,9 @@
 //     segments or a boundary tracked in asyncRound.sweepDeadlines — deferred
 //     (11b/owner). guesserView is reused as-is (view fields unchanged); the
 //     recording is read from the `:rec` store record via the existing accessor
-//     pattern (recordAsyncSegment). Deadline-expiry (sweepDeadlines) has NO
-//     existing notify seam — expiry delivery remains deferred.
+//     pattern (recordAsyncSegment). Deadline-expiry (sweepDeadlines) had NO
+//     existing notify seam — superseded by step 15e below (drawing-phase
+//     expiry auto-seals through the shared notifySealed seam).
 //
 // Async-play (PLAN-async-play step 16, out-of-plan owner-approved D-2+D-4):
 // guesser "start round" + per-round `:rec` truncate.
@@ -241,6 +242,26 @@
 //     time (endsAt rebased to the FUTURE drawing deadline, or the phase left
 //     'playing'), and sweepDeadlines skips both — a later sweep never
 //     re-notifies the same resolution.
+//
+// Step 15e (out-of-plan, user-approved): auto-seal async recording at
+// DRAWING-phase deadline expiry.
+//   - sweepDeadlines (asyncRound.js) now BRANCHES on the expired record's
+//     subPhase: a 'drawing' expiry AUTO-SEALS via submitTurn — the exact
+//     game:submit seal transition (recording sealed, subPhase 'guessing',
+//     endsAt/state.deadline null, guessStarted false; the guess timer is armed
+//     only by the guesser's game:startRound — identical deadline
+//     re-arm semantics as the submit seal) — and the record is returned with
+//     a `sealed: true` marker. NO rules.js tick/giveUp runs: NO timeout loss
+//     and NO seat swap (seat swaps belong to round RESOLUTION only — a
+//     correct guess or a guessing-phase timeout, both unchanged). A
+//     GUESSING-phase expiry keeps the existing resolution path untouched.
+//   - sweepResolve's `sealed` branch: NO `:rec` truncate (the guesser replays
+//     the sealed drawing to guess — truncation stays at round RESOLUTION) and
+//     NO turn:start copies; the guesser gets the SHARED notifySealed
+//     `room:updated {phase:'guessing', ...guesserView, segments}` — the
+//     IDENTICAL payload game:submit emits (same helper). The client needs NO
+//     change: the D-4 Start-round flow already handles it. Empty-canvas
+//     behavior is identical too — neither seal path gates on `:rec` contents.
 
 import { RULES, applyGuess, createGame } from './rules.js'
 import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn, startGuessTurn } from './asyncRound.js'
@@ -474,23 +495,69 @@ export function register(io, { now } = {}) {
     for (const pid of entry.players) pairing.leave(pid)
   }
 
+  // Step 15e (out-of-plan, user-approved): find a games entry by room code —
+  // shared by BOTH sweepResolve branches (resolution + auto-seal).
+  const findEntryByCode = (code) => {
+    for (const candidate of games.values()) {
+      if (candidate.code === code) return candidate
+    }
+    return null
+  }
+
+  // Step 15e (out-of-plan, user-approved): the ONE shared seal notify — used by
+  // BOTH the game:submit handler (the drawer's early "send it") and the sweep
+  // auto-seal path (drawing-phase expiry, sweepResolve's sealed branch below).
+  // Tell the guesser (if online) that the drawing is SEALED: payload
+  // {phase:'guessing', ...guesserView(sealed), segments} — word-free (doc 01
+  // §4.5); `segments` = the `code + ':rec'` recording (drawing data, cumulative
+  // per game until a resolution truncates it — step 11a-ii/step 16 shape).
+  // IDENTICAL for both paths — the client needs NO change: this is the exact
+  // room:updated the D-4 guess flow (Start-round button + replay) already
+  // handles for game:submit.
+  const notifySealed = (entry, code, sealed) => {
+    const store = getStore()
+    const rec = store.get(code + ':rec')
+    sockets.get(entry.players[sealed.state.guesser])?.emit('room:updated', {
+      phase: 'guessing',
+      ...guesserView(sealed),
+      segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
+    })
+  }
+
   // Async-play step 17 (D-3): the ONE shared sweep-resolution seam, used by
   // BOTH sweepDeadlines callers — the periodic store sweeper (index.js
   // onSweep, via the register return value) and the on-access read below
   // (step 16's truncate-only seam, now routed through here). Given the
-  // resolved records [{code, room}] sweepDeadlines returns (room = the
-  // POST-resolution record), it:
-  //   (a) TRUNCATES each resolved code's `:rec` to {recordings: []} — the
-  //       step-16 shape (owner directive: the next round starts clean);
-  //   (b) NOTIFYs online clients, mirroring the 11a-i correct-guess
-  //       resolution notify: `game:end {score,round,turns}` broadcast when
-  //       the game ended, else targeted `turn:start` copies — the NEW drawer
-  //       (rules.js advance() swaps roles) carries the word, the guesser
-  //       never does. Offline players need nothing: the fetch-on-connect
-  //       snapshot covers them on reconnect.
+  // resolved records [{code, room, sealed?}] sweepDeadlines returns
+  // (room = the POST-resolution record — for `sealed: true` entries, the
+  // POST-SEAL record):
+  //   - `sealed` entries (step 15e, out-of-plan): drawing-phase expiry
+  //     AUTO-SEALS — NOT a resolution: NO `:rec` truncate (the guesser replays
+  //     the sealed drawing to guess) and NO turn:start copies; the guesser
+  //     gets the SHARED notifySealed room:updated {phase:'guessing', segments}
+  //     — the identical payload game:submit emits.
+  //   - otherwise (a) TRUNCATES each resolved code's `:rec` to {recordings: []}
+  //     — the step-16 shape (owner directive: the next round starts clean);
+  //     (b) NOTIFYs online clients, mirroring the 11a-i correct-guess
+  //     resolution notify: `game:end {score,round,turns}` broadcast when
+  //     the game ended, else targeted `turn:start` copies — the NEW drawer
+  //     (rules.js advance() swaps roles) carries the word, the guesser
+  //     never does. Offline players need nothing: the fetch-on-connect
+  //     snapshot covers them on reconnect.
   const sweepResolve = (resolved) => {
     const store = getStore()
-    for (const { code, room } of resolved) {
+    for (const { code, room, sealed } of resolved) {
+      // Step 15e: auto-sealed drawing-phase expiry — seal notify only (see the
+      // header block above); the record stays in subPhase 'guessing' with the
+      // recording INTACT until the round resolves (correct guess / guessing
+      // timeout / giveup), which truncates `:rec` as before.
+      if (sealed) {
+        if (!asyncRooms.has(code)) continue
+        const sealedEntry = findEntryByCode(code)
+        if (!sealedEntry) continue
+        notifySealed(sealedEntry, code, room)
+        continue
+      }
       // (a) truncate — identical to the step-16 on-access seam shape.
       store.set(code + ':rec', { recordings: [] })
       // (b) notify — ASYNC games only (asyncRooms is the authoritative async
@@ -498,10 +565,7 @@ export function register(io, { now } = {}) {
       // notify (covers offline/unknown games — reconnect resumes via the
       // snapshot).
       if (!asyncRooms.has(code)) continue
-      let entry = null
-      for (const candidate of games.values()) {
-        if (candidate.code === code) { entry = candidate; break }
-      }
+      const entry = findEntryByCode(code)
       if (!entry) continue
       const after = room?.state
       if (!after) continue
@@ -1062,7 +1126,7 @@ export function register(io, { now } = {}) {
         // in rules.js applyGuess — the guesser never sees the word
         // (doc 01 §4.5 word secrecy).
         if (!record?.state || record.state.phase !== 'playing') return
-        if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; sweeper resolves
+        if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; the sweeper handles it (drawing-phase expiry AUTO-SEALS — step 15e)
         if (entry.players[record.state.guesser] !== socket.id) return // guesser only
         // Normalize exactly like the sync path (trim -> lowercase -> strip
         // non-letters); applyGuess normalizes again (idempotent).
@@ -1176,7 +1240,7 @@ export function register(io, { now } = {}) {
       // entry's players).
       if (!record?.state || record.state.phase !== 'playing') return
       if (record.subPhase !== 'drawing') return // already sealed — idempotent no-op
-      if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; sweeper resolves
+      if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; the sweeper AUTO-SEALS it (step 15e) — a late submit stays a no-op
       if (entry.players[record.state.drawer] !== socket.id) return // drawer only
       // Seal via asyncRound (idempotent: only the drawing phase seals; the
       // subPhase check above keeps a double submit a true no-op). D-4: the
@@ -1189,17 +1253,13 @@ export function register(io, { now } = {}) {
       // sweeper's auto-resolution (assumption 7a: no auto-advance).
       const next = submitTurn(record)
       store.set(entry.code, next) // persist the sealed record (bare code)
-      // Tell the guesser (if online) that drawing is sealed — word-free,
-      // mirroring the turn:end discipline (the word is revealed only at
-      // resolution). Payload = guesserView: round/wordLength/score/endsAt.
-      // Async-play step 11a-ii: + `segments` — the just-sealed `:rec` recording
-      // (drawing data, never the word; cumulative per game — header block).
-      const rec = store.get(entry.code + ':rec')
-      sockets.get(entry.players[next.state.guesser])?.emit('room:updated', {
-        phase: 'guessing',
-        ...guesserView(next),
-        segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
-      })
+      // Tell the guesser (if online) that drawing is sealed — the SHARED
+      // notifySealed helper (step 15e): word-free guesserView payload + the
+      // just-sealed `:rec` recording as `segments` (drawing data, never the
+      // word; cumulative per game — header block). The sweep auto-seal path
+      // (drawing-phase expiry) emits the IDENTICAL payload through the same
+      // helper — the client needs no change (D-4 flow).
+      notifySealed(entry, entry.code, next)
     })
 
     // ---- Async-play step 16: game:startRound (D-4 — guesser starts the round) ----
