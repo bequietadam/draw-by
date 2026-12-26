@@ -297,9 +297,14 @@ button:disabled {
 
 @media (max-width: 900px) {
   .game-main { grid-template-columns: 1fr; }
-  /* input above feed — .guess-side is flex-column, so order reorders without DOM changes */
+  /* step 19a: buttons above the guess field, field above feed —
+     .guess-side is flex-column, so order reorders without DOM changes.
+     Mobile feed ≈ 3 lines (~72px: 24px vertical padding + ~6px border
+     leaves a small scrollable content box; overflow-y: auto handles the rest) */
+  #start-round-btn,
+  #submit-drawing-btn { order: -2; }
   #guess-form { order: -1; }
-  #feed { height: 200px; }
+  #feed { height: 72px; }
 }
 
 .canvas-wrap {
