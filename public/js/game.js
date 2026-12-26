@@ -272,9 +272,15 @@ export function initGame(net, { onGameEnd } = {}) {
   });
 
   function syncGuessGate() {
-    // Button-first (D-4): the guess input is disabled during a sealed-but-not-
-    // started async round. Sync games + the async drawing phase stay untouched.
-    const blocked = asyncPhase === 'guessing' && !guessStarted;
+    // Step 15b (out-of-plan, user-approved): the DRAWER's answer field is
+    // DISABLED in BOTH sync and async modes (the server rejects drawer guesses
+    // — those guards stay as defense-in-depth). Single source of truth for the
+    // input's enabled state, called from every path that sets it: turn:start
+    // (role assignment, both modes + role swap), room:snapshot, room:updated,
+    // game:resumed. GUESSERS keep it enabled, subject to the D-4 async gate:
+    // disabled during a sealed-but-not-started round.
+    const blocked = role === 'drawer'
+      || (asyncPhase === 'guessing' && !guessStarted);
     if (guessInput) guessInput.disabled = blocked;
   }
 
@@ -329,7 +335,6 @@ export function initGame(net, { onGameEnd } = {}) {
       guessStarted = false;
       asyncEndsAt = null;
       syncStartRoundBtn();
-      syncGuessGate();
       syncSubmitBtn(); // 11c: new async drawing round → submit available again
     }
     // polish step 2 (user item 1): clear the previous round's winner marking
@@ -342,6 +347,10 @@ export function initGame(net, { onGameEnd } = {}) {
     currentWord = role === 'drawer' ? (payload.word ?? null) : null;
     setRound(payload.round ?? 1);
     setRole(role);
+    // Step 15b (out-of-plan): apply the answer-field gate ONCE the new role is
+    // known — drawer → disabled, guesser → enabled (sync AND async; also covers
+    // the round:next role swap, which arrives as a fresh turn:start).
+    syncGuessGate();
     if (role === 'drawer') {
       // the drawer is the only one who ever sees the word
       if (roleBadge && payload.word) roleBadge.textContent = `Draw: ${payload.word}`;
@@ -470,8 +479,11 @@ export function initGame(net, { onGameEnd } = {}) {
   // in the payload — the local `role` is unchanged across a pause (turns never
   // advance while frozen), so it is re-applied from local state.
   net.on('game:resumed', (payload = {}) => {
-    // Re-enable everything room:paused froze.
-    if (guessInput) guessInput.disabled = false;
+    // Re-enable everything room:paused froze — ROLE-AWARE (step 15b,
+    // out-of-plan): a resumed DRAWER's answer field stays disabled; only a
+    // resumed GUESSER gets it back. (game:resumed is the sync path — async
+    // games never pause, so asyncPhase is null and the D-4 clause is inert.)
+    syncGuessGate();
     if (giveupBtn) giveupBtn.disabled = false;
     if (payload.waiting === true) {
       // Round-end wait: restore the vote button (mirrors turn:end's non-final
