@@ -1,9 +1,9 @@
 // lobby.js — lobby behavior (PLAN step 14)
 // Country picker widget (flag-only trigger + flag/name list; single source:
 // /shared/countries.js), timezone auto-detect, profile validation, pairing
-// buttons, timer selector (next-game-only), and the timer:set rate-limit ban
-// UI. Server-event wiring for game events lives in main.js (step 17);
-// lobby-owned events are wired here.
+// buttons, timer selector (next-game-only), the persisted mode selector
+// (A7: drawby.mode), and the timer:set rate-limit ban UI. Server-event wiring
+// for game events lives in main.js (step 17); lobby-owned events are wired here.
 
 import { COUNTRIES, countryFromTimezone } from '/shared/countries.js';
 
@@ -12,14 +12,44 @@ const CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const TIMER_VALUES = new Set([30, 60, 90, 210, null]);
 const COUNTRY_BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]));
 
+// Mode persistence (A7): localStorage key drawby.mode per device, default
+// 'sync' — same try/catch style as drawby.deviceId in device.js. Invalid or
+// absent values fall back to 'sync' (fail-safe, mirrors the server normalizer).
+const MODE_KEY = 'drawby.mode';
+const MODES = new Set(['sync', 'async']);
+
+function loadMode() {
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    return MODES.has(saved) ? saved : 'sync';
+  } catch {
+    return 'sync'; // storage unavailable (private mode, etc.)
+  }
+}
+
+function saveMode(mode) {
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    /* storage unavailable → mode lives for this page load only */
+  }
+}
+
 export function initLobby(net, { onPaired, onRoomCreated } = {}) {
   const $ = (id) => document.getElementById(id);
   const usernameInput = $('username-input');
   const countryTrigger = $('country-trigger');
   const countryList = $('country-list');
   const timerSelect = $('timer-select');
+  const modeSelect = $('mode-select');
   const roomCodeInput = $('room-code');
   const statusEl = $('lobby-status');
+
+  // A7: selector initializes from storage; changing it saves for the next
+  // visit. Mode is read at click time, so a change while queued only affects
+  // the NEXT match:quick / room:create.
+  let selectedMode = loadMode();
+  if (modeSelect) modeSelect.value = selectedMode;
 
   let selectedCode = ''; // selected country code (assumption 7: lives here)
   let manualCountry = false; // manual list pick always beats auto-detect
@@ -130,14 +160,14 @@ export function initLobby(net, { onPaired, onRoomCreated } = {}) {
     const profile = validateProfile();
     if (!profile) return;
     setStatus('Matching…');
-    sendProfileThen(profile, 'match:quick', undefined);
+    sendProfileThen(profile, 'match:quick', { mode: selectedMode });
   });
 
   $('room-create')?.addEventListener('click', () => {
     const profile = validateProfile();
     if (!profile) return;
     setStatus('Creating room…');
-    sendProfileThen(profile, 'room:create', undefined);
+    sendProfileThen(profile, 'room:create', { mode: selectedMode });
   });
 
   $('room-join')?.addEventListener('click', () => {
@@ -176,6 +206,14 @@ export function initLobby(net, { onPaired, onRoomCreated } = {}) {
       seconds === null ? 'Timer: unlimited — applies to next game.'
         : `Timer: ${seconds}s — applies to next game.`
     );
+  });
+
+  // --- mode selector (persisted per device, A7) ----------------------------
+  modeSelect?.addEventListener('change', () => {
+    const mode = MODES.has(modeSelect.value) ? modeSelect.value : 'sync';
+    modeSelect.value = mode; // re-sync if the DOM ever drifts
+    selectedMode = mode;
+    saveMode(mode);
   });
 
   // --- rate-limit ban: disable selector, count down, re-enable -----------
