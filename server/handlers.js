@@ -403,6 +403,11 @@ export function register(io, { now } = {}) {
   // `player:identify` typically arrives BEFORE profile:set, so the deviceId
   // is held here keyed by socket.id and merged into the profile entry on set.
   const deviceIds = new Map() // socket.id -> deviceId (string)
+  // game-modes X7: identity-keyed profile store — profile:set mirrors the
+  // profile under the player's deviceId (when known); player:identify
+  // restores it for a reconnected socket that has no profile yet, so the
+  // username survives a disconnect/rejoin WITHOUT re-entry (auto-rejoin).
+  const deviceProfiles = new Map() // deviceId -> profile entry
   // Async-play step 10: at most one `room:snapshot` per connection (identify
   // AND profile:set both trigger the lookup; the guard dedupes). Cleared on
   // disconnect so a reconnect can snapshot again.
@@ -719,7 +724,19 @@ export function register(io, { now } = {}) {
       if (!deviceId || deviceId.length > 128) return // sanity bound; ignore
       deviceIds.set(socket.id, deviceId)
       const profile = profiles.get(socket.id)
-      if (profile) profile.deviceId = deviceId
+      if (profile) {
+        profile.deviceId = deviceId
+        // game-modes X7: keep the identity store fresh for the defensive
+        // case where identify landed AFTER profile:set (deviceId was
+        // unknown then, so profile:set could not write it).
+        deviceProfiles.set(deviceId, profile)
+      } else {
+        // game-modes X7: the fresh socket has no profile yet — restore the
+        // device's stored profile (written by profile:set under the
+        // deviceId) so the username survives rejoin without re-entry.
+        const saved = deviceProfiles.get(deviceId)
+        if (saved) profiles.set(socket.id, { ...saved, deviceId })
+      }
       // Async-play step 18: identity-based re-keying. `games` is keyed by the
       // ORIGINAL socket id (only startGame ever sets it), so a RECONNECTED
       // socket (fresh id, same deviceId) missed every action handler's
@@ -747,6 +764,10 @@ export function register(io, { now } = {}) {
         if (staleSid !== socket.id) {
           games.delete(staleSid)
           candidate.players[idx] = socket.id
+          // game-modes X7: delete the stale sid's profile during re-keying
+          // (the dead socket's profile entry is superseded; the live
+          // device's profile was restored above from deviceProfiles, if any).
+          profiles.delete(staleSid)
         }
         break // first match wins (same order as maybeSendSnapshot's scan)
       }
@@ -756,6 +777,47 @@ export function register(io, { now } = {}) {
       if (entry && Array.isArray(entry.deviceIds)) {
         const idx = entry.players.indexOf(socket.id)
         if (idx !== -1) entry.deviceIds[idx] = deviceId
+      }
+      // game-modes step 6 (X2): identity-based resume — a PAUSED sync entry
+      // whose device just re-identified unfreezes here. CRITICAL GATE: only
+      // `entry.room.paused` triggers resume; a LIVE (not paused) sync game
+      // stays a NO-OP (smoke-sync re-identifies mid-game — the gate stays
+      // shut). Async entries never pause (their disconnect branch returns
+      // before the step-5 pause branch), so the asyncRooms guard is a
+      // defensive net, not a live route.
+      if (entry && entry.room && entry.room.paused && !asyncRooms.has(entry.code)) {
+        const result = entry.room.resume() // 'resumed' | 'expired-resolved' | 'ended'
+        entry.paused = false
+        if (result === 'resumed') {
+          // X1: `game:resumed {code, waiting, round, turns, wordLength,
+          // endsAt, word?, segments}` to BOTH players — word ONLY on the
+          // drawer's copy (turn:start word-secrecy discipline); segments =
+          // the cumulative `code + ':rec'` recording for canvas restore
+          // (both copies — the guesser must see the drawing too).
+          const st = entry.room.state
+          const rec = getStore().get(entry.code + ':rec')
+          const base = {
+            code: entry.code,
+            waiting: entry.room.waitingForNext,
+            round: st.round,
+            turns: st.totalTurns,
+            wordLength: st.wordLength,
+            endsAt: st.deadline,
+            segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
+          }
+          entry.players.forEach((pid, i) => {
+            const s = sockets.get(pid)
+            if (!s) return
+            s.emit(
+              'game:resumed',
+              i === st.drawer ? { ...base, word: st.word } : base,
+            )
+          })
+        }
+        // 'expired-resolved': the past deadline was resolved as a timeout via
+        // tick(now) — the turn:end flow already notified the players.
+        // 'ended': the room aborted — nothing to resume. NO game:resumed in
+        // either case (X2).
       }
       maybeSendSnapshot(socket)
     })
@@ -790,13 +852,19 @@ export function register(io, { now } = {}) {
         socket.emit('profile:error', { reason: 'invalid-country' })
         return
       }
-      profiles.set(socket.id, {
+      const profileEntry = {
         username,
         countryCode: country.code,
         flag: country.flag ?? null,
         flagUrl: country.flagUrl ?? null,
         deviceId: deviceIds.get(socket.id) ?? null, // async-play step 3
-      })
+      }
+      profiles.set(socket.id, profileEntry)
+      // game-modes X7: also store the profile under the player's deviceId
+      // when the device id is known — player:identify restores it for a
+      // reconnected socket (identity-aware auto-rejoin; the stale sid's
+      // profile is deleted during re-keying).
+      if (profileEntry.deviceId) deviceProfiles.set(profileEntry.deviceId, profileEntry)
       // Async-play step 10: second fetch-on-connect trigger (deduped by the
       // snapshotSent guard — at most one snapshot per connection).
       maybeSendSnapshot(socket)
