@@ -1,7 +1,9 @@
 // game.js — game screen logic (PLAN steps 15a + 15b + round-flow step 4): drawing,
 // guesses, role UI, give-up button (drawer + unlimited only), giveup word reveal
 // on turn:end, won/lost round banner, canvas wipe on the next turn:start, and
-// the round:next vote button.
+// the round:next vote button, and the sync pause/resume UI (plan step 11:
+// room:paused freezes the UI — feed note + countdown stop + inputs disabled;
+// game:resumed restores round/role/word/canvas/countdown/inputs).
 //
 // Async-play (PLAN step 11b + owner decision D-4): `room:snapshot` (async/converted
 // games ONLY — live sync games get none) replays the stored current-round `segments`
@@ -444,6 +446,66 @@ export function initGame(net, { onGameEnd } = {}) {
     syncStartRoundBtn();
     syncSubmitBtn(); // 11c: no-op for guessers (role gate) — mirrors syncStartRoundBtn
     syncGuessGate();
+  });
+
+  // ---- sync pause/resume (plan step 11) ------------------------------------
+  // room:paused {code, username} (server → the REMAINING player when the sync
+  // counterpart disconnects, X1): FREEZE the UI — feed note, countdown stopped
+  // + timer cleared (∞ display), inputs disabled. The canvas is left as-is:
+  // the server rejects game:draw/game:guess while paused (X4) and the resume
+  // replay rebuilds the drawing from the cumulative `:rec` recording.
+  net.on('room:paused', (payload = {}) => {
+    pushFeed(`Paused — ${payload.username ?? 'the other player'} disconnected…`);
+    stopCountdown();
+    turnEndsAt = null;
+    setTimer(null);
+    if (guessInput) guessInput.disabled = true;
+    if (giveupBtn) giveupBtn.disabled = true;
+  });
+
+  // game:resumed (server → BOTH players on resume, X1/X2):
+  //   {code, waiting, round, turns, wordLength, endsAt, segments, word?}
+  // `word` ONLY on the drawer's copy (turn:start word-secrecy discipline);
+  // `segments` = the cumulative `:rec` recording (both copies). `role` is NOT
+  // in the payload — the local `role` is unchanged across a pause (turns never
+  // advance while frozen), so it is re-applied from local state.
+  net.on('game:resumed', (payload = {}) => {
+    // Re-enable everything room:paused froze.
+    if (guessInput) guessInput.disabled = false;
+    if (giveupBtn) giveupBtn.disabled = false;
+    if (payload.waiting === true) {
+      // Round-end wait: restore the vote button (mirrors turn:end's non-final
+      // branch) + feed note. No countdown — the turn already ended.
+      if (nextRoundBtn) {
+        nextRoundBtn.hidden = false;
+        nextRoundBtn.disabled = false;
+        nextRoundBtn.textContent = 'Next round';
+      }
+      pushFeed('Resumed — waiting for the next round.');
+      return;
+    }
+    // Mid-game resume: restore round/role, word (drawer-only), canvas, timer.
+    if (typeof payload.round === 'number') setRound(payload.round);
+    setRole(role);
+    // Word secrecy: payload.word exists ONLY on the drawer's copy — read it
+    // only when the LOCAL role is drawer (never on the guesser path).
+    if (role === 'drawer' && typeof payload.word === 'string') {
+      currentWord = payload.word;
+      if (roleBadge) roleBadge.textContent = `Draw: ${payload.word}`;
+    }
+    // Canvas restore: the cumulative recording replays through the SAME
+    // renderStroke renderer (replaySegments clears first — pixel-identical).
+    if (Array.isArray(payload.segments)) replaySegments(payload.segments);
+    if (typeof payload.endsAt === 'number') {
+      startCountdown(payload.endsAt); // sets turnEndsAt (X2: absolute deadline)
+    } else {
+      // unlimited: no countdown bar, show ∞ (same shape as turn:start)
+      stopCountdown();
+      turnEndsAt = null;
+      setTimer(null);
+    }
+    syncGiveup();
+    pushFeed('Resumed — game on.');
   });
 
   net.on('turn:end', (payload = {}) => {
