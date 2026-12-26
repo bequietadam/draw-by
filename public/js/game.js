@@ -350,8 +350,11 @@ export function initGame(net, { onGameEnd } = {}) {
       asyncPhase = 'drawing';
       guessStarted = false;
       asyncEndsAt = null;
-      syncStartRoundBtn();
-      syncSubmitBtn(); // 11c: new async drawing round → submit available again
+      // Step 15d (out-of-plan): the button sync MOVED below the role
+      // reassignment — at this point `role` is still the PREVIOUS round's
+      // role, so an async seat swap (round:next → fresh turn:start) would
+      // compute button visibility with the stale role. See the
+      // syncStartRoundBtn/syncSubmitBtn calls after `role = payload.role`.
     }
     // polish step 2 (user item 1): clear the previous round's winner marking
     // when a new round starts (ui.setPlayer reuses chips, never rebuilds them)
@@ -367,6 +370,17 @@ export function initGame(net, { onGameEnd } = {}) {
     // known — drawer → disabled, guesser → enabled (sync AND async; also covers
     // the round:next role swap, which arrives as a fresh turn:start).
     syncGuessGate();
+    // Step 15d (out-of-plan, user-approved): sync button visibility AFTER the
+    // role reassignment above. 11b's async branch used to run these pre-swap,
+    // so an async seat swap computed them with the STALE role — a swapped-in
+    // async drawer could miss the Submit button (and the guesser the wrong
+    // Start-round state) until the next room:snapshot/room:updated. Both modes:
+    // sync games keep asyncPhase null → both compute hidden (no-op, matches
+    // their initial state); async games get the correct new-role visibility.
+    // The D-4 gate inside syncStartRoundBtn (asyncPhase/guessStarted) is
+    // unchanged — only the CALL SITE moved.
+    syncStartRoundBtn();
+    syncSubmitBtn(); // 11c: submit shown iff drawer && drawing phase (new role)
     // Step 15c (out-of-plan): ASYNC-ONLY waiting note for the GUESSER — while
     // the opponent (drawer) is drawing, the guesser's canvas stays blank
     // (async games relay NO live strokes; the recording arrives only at seal),
