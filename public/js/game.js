@@ -284,6 +284,13 @@ export function initGame(net, { onGameEnd } = {}) {
     if (role !== 'drawer' || asyncPhase !== 'drawing') return; // belt-and-braces
     net.emit('game:submit'); // no payload — server handler takes no arguments
     submitBtn.hidden = true; // optimistic — next turn:start/snapshot re-syncs
+    // Step 18a (out-of-plan, user-approved): the server seals the drawing but
+    // only notifies the GUESSER — stop the countdown locally so it doesn't keep
+    // running visually while the round awaits the guesser (mirrors room:paused).
+    stopCountdown();
+    turnEndsAt = null;
+    setTimer(null);
+    pushFeed('Drawing sealed — waiting for guesser to start');
   });
 
   function syncGuessGate() {
