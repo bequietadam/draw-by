@@ -267,6 +267,11 @@ function normalizeMode(mode) {
   return mode === 'async' ? 'async' : 'sync'
 }
 
+/** Room-code shape (game-modes A5): mirrors pairing.js's private CODE_PATTERN
+ * (5 chars, locked alphabet, no O/0/I/1) — a malformed code fails fast as
+ * `room:error 'not-found'` without touching pairing. */
+const ROOM_CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/
+
 /**
  * Per-connection punitive rate limiter for `timer:set` attempts.
  * Pure factory with an injectable clock (default Date.now) for tests.
@@ -436,10 +441,13 @@ export function register(io, { now } = {}) {
     return min === Infinity ? RULES.UNLIMITED : min
   }
 
-  // `paired {you:{id,username,flag,flagUrl}, opponent:{username,flag,flagUrl}}`,
+  // `paired {you:{id,username,flag,flagUrl}, opponent:{username,flag,flagUrl}, code}`,
   // targeted. flagUrl included so Group A (custom-SVG) players render their
   // flag client-side — step 16b, out-of-plan user-approved fix.
-  const sendPaired = (selfId, otherId) => {
+  // game-modes X5: `code` rides the payload so EVERY game is URL-shareable
+  // (`/?room=CODE`); quick-match games carry their generated code too
+  // (startGame reorders ensureAsyncCode BEFORE sendPaired).
+  const sendPaired = (selfId, otherId, code = null) => {
     const s = sockets.get(selfId)
     const me = profiles.get(selfId)
     const op = profiles.get(otherId)
@@ -447,6 +455,7 @@ export function register(io, { now } = {}) {
     s.emit('paired', {
       you: { id: selfId, username: me.username, flag: me.flag, flagUrl: me.flagUrl ?? null },
       opponent: { username: op.username, flag: op.flag, flagUrl: op.flagUrl ?? null },
+      code,
     })
   }
 
@@ -614,16 +623,50 @@ export function register(io, { now } = {}) {
     snapshotSent.add(socket.id)
   }
 
-  // Create a game for a freshly paired pair. `paired` goes out FIRST (so the
-  // clients know their seats before GameRoom's constructor fires turn:start).
-  // `code` is the room code when the game came from a room (null for
-  // quick-match) — async-play step 5: it keys the room's async record.
-  // `mode` ('sync'|'async') rides on the entry (game-modes A1): explicit
-  // async games take the async branch BELOW from match time (X8).
+  // game-modes steps 6+7 (X2): the SHARED resume path for a PAUSED sync
+  // entry — identical semantics from BOTH rejoin triggers (player:identify
+  // and room:join). The caller gates on `entry.room.paused &&
+  // !asyncRooms.has(entry.code)`. Emits `game:resumed` to BOTH players only
+  // when resume() === 'resumed' — word ONLY on the drawer's copy (turn:start
+  // word-secrecy discipline); segments = the cumulative `code + ':rec'`
+  // recording (both copies — the guesser must see the drawing too).
+  // 'expired-resolved' (past deadline resolved as a timeout via tick(now) —
+  // the turn:end flow already notified) and 'ended' (room aborted) emit
+  // nothing (X2).
+  const resumePausedGame = (entry) => {
+    const result = entry.room.resume() // 'resumed' | 'expired-resolved' | 'ended'
+    entry.paused = false
+    if (result !== 'resumed') return
+    const st = entry.room.state
+    const rec = getStore().get(entry.code + ':rec')
+    const base = {
+      code: entry.code,
+      waiting: entry.room.waitingForNext,
+      round: st.round,
+      turns: st.totalTurns,
+      wordLength: st.wordLength,
+      endsAt: st.deadline,
+      segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
+    }
+    entry.players.forEach((pid, i) => {
+      const s = sockets.get(pid)
+      if (!s) return
+      s.emit('game:resumed', i === st.drawer ? { ...base, word: st.word } : base)
+    })
+  }
+
+  // Create a game for a freshly paired pair. `code` is the room code when the
+  // game came from a room (null for quick-match) — async-play step 5: it keys
+  // the room's async record. `mode` ('sync'|'async') rides on the entry
+  // (game-modes A1): explicit async games take the async branch BELOW from
+  // match time (X8).
+  // game-modes X5: the entry is built and ensureAsyncCode runs BEFORE
+  // sendPaired, so EVERY game — quick-match included — carries a code and
+  // `paired` can carry it (URL-shareable `/?room=CODE`). `paired` STILL goes
+  // out before GameRoom construction (clients know their seats before the
+  // constructor fires turn:start).
   const startGame = (idA, idB, code = null, mode = 'sync') => {
     if (!profiles.has(idA) || !profiles.has(idB)) return
-    sendPaired(idA, idB)
-    sendPaired(idB, idA)
     const entry = { room: null, players: [idA, idB], code, mode: normalizeMode(mode) }
     games.set(idA, entry)
     games.set(idB, entry)
@@ -639,6 +682,9 @@ export function register(io, { now } = {}) {
     // ':rec' stays recordings-only). Room games already carry their code
     // (idempotent no-op here); the async branch below re-calls it harmlessly.
     ensureAsyncCode(entry)
+    // X5: AFTER entry + ensureAsyncCode — both paired copies carry the code.
+    sendPaired(idA, idB, entry.code)
+    sendPaired(idB, idA, entry.code)
     // Async-play step 8b: mode branch (doc 01 §4.3) — game-modes X8: explicit
     // async games (entry.mode === 'async') take this SAME branch from match
     // time; the socket-absent check remains as a defensive race net. Either
@@ -784,40 +830,10 @@ export function register(io, { now } = {}) {
       // stays a NO-OP (smoke-sync re-identifies mid-game — the gate stays
       // shut). Async entries never pause (their disconnect branch returns
       // before the step-5 pause branch), so the asyncRooms guard is a
-      // defensive net, not a live route.
+      // defensive net, not a live route. Step 7 (A5): room:join uses the
+      // SAME gate + resumePausedGame — one shared resume semantics.
       if (entry && entry.room && entry.room.paused && !asyncRooms.has(entry.code)) {
-        const result = entry.room.resume() // 'resumed' | 'expired-resolved' | 'ended'
-        entry.paused = false
-        if (result === 'resumed') {
-          // X1: `game:resumed {code, waiting, round, turns, wordLength,
-          // endsAt, word?, segments}` to BOTH players — word ONLY on the
-          // drawer's copy (turn:start word-secrecy discipline); segments =
-          // the cumulative `code + ':rec'` recording for canvas restore
-          // (both copies — the guesser must see the drawing too).
-          const st = entry.room.state
-          const rec = getStore().get(entry.code + ':rec')
-          const base = {
-            code: entry.code,
-            waiting: entry.room.waitingForNext,
-            round: st.round,
-            turns: st.totalTurns,
-            wordLength: st.wordLength,
-            endsAt: st.deadline,
-            segments: Array.isArray(rec?.recordings) ? rec.recordings : [],
-          }
-          entry.players.forEach((pid, i) => {
-            const s = sockets.get(pid)
-            if (!s) return
-            s.emit(
-              'game:resumed',
-              i === st.drawer ? { ...base, word: st.word } : base,
-            )
-          })
-        }
-        // 'expired-resolved': the past deadline was resolved as a timeout via
-        // tick(now) — the turn:end flow already notified the players.
-        // 'ended': the room aborted — nothing to resume. NO game:resumed in
-        // either case (X2).
+        resumePausedGame(entry)
       }
       maybeSendSnapshot(socket)
     })
@@ -887,14 +903,62 @@ export function register(io, { now } = {}) {
       socket.emit('room:created', { code })
     })
 
+    // game-modes A5: room:join is the SINGLE rejoin entry point — resolution
+    // order: (1) scan `games` by the sender's deviceId FIRST (paused sync →
+    // resume via the step-6 shared path; async-marked / live entry → no-op,
+    // NO second `paired`); (2) fresh pairing join → startGame; (3) failure →
+    // `room:error {reason: 'not-found' | 'full'}` (malformed code →
+    // 'not-found').
     socket.on('room:join', (payload = {}) => {
       if (!profiles.has(socket.id)) return
-      const res = pairing.joinRoom(socket.id, payload?.code)
+      // (1) deviceId-first scan — same order as maybeSendSnapshot's.
+      const deviceId = deviceIds.get(socket.id)
+      if (deviceId) {
+        for (const candidate of games.values()) {
+          if (!Array.isArray(candidate.deviceIds)) continue
+          if (!candidate.deviceIds.includes(deviceId)) continue
+          // Paused sync entry → resume via the step-6 shared path (same
+          // semantics as identify — X2).
+          if (candidate.room && candidate.room.paused && !asyncRooms.has(candidate.code)) {
+            resumePausedGame(candidate)
+            return
+          }
+          // Async-marked entry → the snapshot was already sent by
+          // player:identify (snapshotSent dedupes); live entry for this
+          // device → no-op. Either way: NO fresh join, NO second `paired`.
+          return
+        }
+      }
+      // (2) Fresh join by room code. Malformed/unknown codes are 'not-found'
+      // (A5 step 3) — ROOM_CODE_RE mirrors pairing.js's private CODE_PATTERN
+      // so a malformed payload never touches pairing.
+      const code = typeof payload?.code === 'string' ? payload.code : ''
+      if (!ROOM_CODE_RE.test(code)) {
+        socket.emit('room:error', { reason: 'not-found' })
+        return
+      }
+      const res = pairing.joinRoom(socket.id, code)
       // A truthy res means the joiner's code matched a real room, so it is
       // safe to carry it onto the entry (async-play step 5 record key).
       // game-modes A2: the joiner silently inherits the ROOM's mode (res.mode)
       // — their own lobby selector is ignored for joining.
-      if (res) startGame(res.host, res.guest, typeof payload.code === 'string' ? payload.code : null, res.mode)
+      if (res) {
+        startGame(res.host, res.guest, code, res.mode)
+        return
+      }
+      // (3) Failure: 'full' when the code maps to a live/paused games entry —
+      // pairing rooms exist exactly while their game does (leavePairing on
+      // game:end/destroy; pairing.js exposes no room inspection, so the
+      // handler's own games map is the truth source) — else 'not-found'
+      // (stale/finished/unknown code).
+      let full = false
+      for (const candidate of games.values()) {
+        if (candidate.code === code) {
+          full = true
+          break
+        }
+      }
+      socket.emit('room:error', { reason: full ? 'full' : 'not-found' })
     })
 
     // ---- Step 7b: in-game relay ----
