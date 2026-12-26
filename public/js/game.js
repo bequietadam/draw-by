@@ -86,6 +86,10 @@ export function initGame(net, { onGameEnd } = {}) {
   let guessStarted = false; // D-4: the guesser has started the guess timer
   let asyncEndsAt = null;   // async deadline (epoch ms | null) — snapshot's
                             // `deadline` / room:updated's `endsAt`
+  let pendingReplaySegments = null; // D-4 (step 16a): a SEALED-but-not-started
+                            // async recording stored WITHOUT rendering — the
+                            // guesser's Start-round click ack (room:updated
+                            // {guessStarted, endsAt}, no segments) replays it.
 
   // --- coordinate mapping: CSS-scaled canvas → 800×600 space ------------
   function toCanvasCoords(e) {
@@ -299,6 +303,7 @@ export function initGame(net, { onGameEnd } = {}) {
     asyncPhase = null;
     guessStarted = false;
     asyncEndsAt = null;
+    pendingReplaySegments = null; // 16a: game over → no stored replay survives
     syncStartRoundBtn();
     syncSubmitBtn(); // 11c: game over → submit button off
     syncGuessGate();
@@ -369,6 +374,8 @@ export function initGame(net, { onGameEnd } = {}) {
       asyncPhase = 'drawing';
       guessStarted = false;
       asyncEndsAt = null;
+      pendingReplaySegments = null; // 16a: a superseded round's stored replay
+                                    // must not leak into the next round's ack
       // Step 15d (out-of-plan): the button sync MOVED below the role
       // reassignment — at this point `role` is still the PREVIOUS round's
       // role, so an async seat swap (round:next → fresh turn:start) would
@@ -473,7 +480,18 @@ export function initGame(net, { onGameEnd } = {}) {
       roleBadge.textContent = `Draw: ${currentWord}`;
     }
     // Replay the stored recording through the LIVE renderer (pixel-identical).
-    if (Array.isArray(payload.segments)) replaySegments(payload.segments);
+    // D-4 (step 16a): a sealed-but-NOT-started guessing snapshot must NOT
+    // render the drawing — the guesser only gets the Start-round button, and
+    // the segments are STORED for that click's ack (which carries no segments).
+    // Every other case replays immediately as before: drawer resume mid-draw,
+    // and an in-progress guessing round (guessStarted true / endsAt set — the
+    // snapshot's `deadline`/`endsAt` above already resolved into asyncEndsAt).
+    const guessingNotStarted = asyncPhase === 'guessing'
+      && !guessStarted && asyncEndsAt === null;
+    if (Array.isArray(payload.segments)) {
+      if (guessingNotStarted) pendingReplaySegments = payload.segments;
+      else replaySegments(payload.segments);
+    }
     if (asyncPhase === 'drawing') {
       // Drawer resume: continue drawing under the preserved wall-clock deadline
       // (null = unlimited → no countdown, give-up available).
@@ -513,9 +531,21 @@ export function initGame(net, { onGameEnd } = {}) {
       asyncEndsAt = typeof payload.endsAt === 'number' ? payload.endsAt : null;
     }
     if (typeof payload.round === 'number') setRound(payload.round);
-    // The seal carries the just-finalized recording — replay it (clears +
-    // redraws through renderStroke; identical to what an online guesser saw).
-    if (Array.isArray(payload.segments)) replaySegments(payload.segments);
+    // The seal carries the just-finalized recording — D-4 (step 16a): it must
+    // NOT render yet (the guesser only gets the Start-round button), so STORE
+    // it; the startRound ack replays it. A post-start notify that carries
+    // segments (defensive) replays immediately.
+    if (Array.isArray(payload.segments)) {
+      pendingReplaySegments = payload.segments;
+      if (guessStarted) replaySegments(payload.segments);
+    } else if (guessStarted && pendingReplaySegments) {
+      // startRound ack ({guessStarted, endsAt}, no segments — handlers.js
+      // guesserView): render the stored recording NOW through the SAME
+      // replaySegments the game:resumed/reconnect path uses. The countdown
+      // below is already ack-driven (endsAt) — no timer duplication.
+      replaySegments(pendingReplaySegments);
+      pendingReplaySegments = null;
+    }
     if (asyncPhase === 'guessing') {
       if (guessStarted && typeof asyncEndsAt === 'number') {
         startCountdown(asyncEndsAt); // countdown driven by endsAt (D-4)
