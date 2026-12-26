@@ -300,10 +300,29 @@ export function initGame(net, { onGameEnd } = {}) {
     // input's enabled state, called from every path that sets it: turn:start
     // (role assignment, both modes + role swap), room:snapshot, room:updated,
     // game:resumed. GUESSERS keep it enabled, subject to the D-4 async gate:
-    // disabled during a sealed-but-not-started round.
+    // disabled during a sealed-but-not-started round. Step 19b (out-of-plan,
+    // user-approved): ALSO toggles the whole form's visibility here —
+    // hidden while role === 'drawer', visible for guessers (see below).
     const blocked = role === 'drawer'
       || (asyncPhase === 'guessing' && !guessStarted);
     if (guessInput) guessInput.disabled = blocked;
+    // Step 19b (out-of-plan, user-approved): HIDE the whole guess FORM
+    // (input + Send button) while the local player is the DRAWER — both
+    // sync and async modes. GUESSERS keep the form visible (an async
+    // guesser waiting on the drawer's drawing stays visible-but-disabled
+    // per 15b — only role === 'drawer' hides). Hiding via the `hidden`
+    // attribute is sufficient despite `#guess-form { display: flex }`
+    // (app.css) because app.css ALSO has a global `[hidden] { display:
+    // none !important; }` (top of file), which wins over that author
+    // display rule. The action buttons (#start-round-btn /
+    // #submit-drawing-btn) live OUTSIDE the form (index.html) and are
+    // untouched. Every syncGuessGate call site re-syncs visibility on
+    // each role change: turn:start (after `role = payload.role`, incl.
+    // the round:next seat swap), room:snapshot, room:updated,
+    // game:resumed, and resetAsyncState (game:end → role = null → visible
+    // again). Returning to the lobby (game:leave → showScreen) hides the
+    // whole game screen; the next game's turn:start re-syncs — no gap.
+    if (guessForm) guessForm.hidden = role === 'drawer';
   }
 
   function resetAsyncState() {
