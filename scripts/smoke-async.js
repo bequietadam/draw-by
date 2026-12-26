@@ -18,13 +18,17 @@
 //       deterministic players[0] seat): the game is async FROM MATCH TIME
 //       (startGame 8b branch, X8 — asyncRooms-marked, no GameRoom, no
 //       conversion ever runs).
+//     - drawerBot draws ALL strokes — every tap is recorded under <code>:rec
+//       by the async game:draw gate AND echoed back to the DRAWER only
+//       (step 15a sender-only game:stroke echo — the async drawer's own
+//       canvas feedback; the guesser still receives ZERO live echoes and
+//       sees the strokes via the seal's room:updated / snapshot `segments`).
+//       The guesser stays online through the drawing phase so the echo
+//       contract is observable on both seats (step 15a assertions).
 //     - guesserBot.close() -> the async disconnect branch is NON-DESTRUCTIVE
 //       (presence out; profile, games entry and the room record stay). No
 //       event goes to drawerBot.
-//     - drawerBot draws ALL strokes — every tap is recorded under <code>:rec
-//       by the async game:draw gate (async games have NO live game:stroke
-//       relay; the guesser sees them via the seal's room:updated / snapshot
-//       `segments`) -> drawerBot game:submit (no payload; async-only seal).
+//     - drawerBot game:submit (no payload; async-only seal).
 //     - guesserBot reconnects (fresh socket, SAME deviceId) + identify/profile
 //       -> room:snapshot (guesser copy: phase='guessing', deadline=null,
 //       segments>=1, NO word).
@@ -294,7 +298,8 @@ async function teardown(runBots) {
 
 // A handful of light taps (~70ms spacing; rate-limiter friendly). Explicit-async:
 // EVERY tap is recorded under <code>:rec by the async game:draw gate — async
-// games have no live game:stroke relay to the guesser.
+// games have no live game:stroke relay to the guesser; the drawer gets a
+// sender-only echo (step 15a).
 async function drawStrokes(bot, count) {
   let last = null
   for (let i = 0; i < count; i += 1) {
@@ -381,26 +386,49 @@ async function pairAndStart(io, label) {
   return { A, B, word, runBots, drawerIsA, drawerBot, guesserBot }
 }
 
-// RUN 1 — Bundle A loop (ROLE-ADAPTIVE): the round-1 drawer draws while the
-// guesser is offline (strokes recorded), the guesser reconnects -> room:snapshot,
-// guesses correctly -> round resolves with score. Seats are read from the
-// turn:start payloads (pairAndStart), never assumed.
+// RUN 1 — Bundle A loop (ROLE-ADAPTIVE): the round-1 drawer draws (strokes
+// recorded + step-15a echo assertions on both seats while the guesser is still
+// online), the guesser then goes offline before the seal, reconnects ->
+// room:snapshot, guesses correctly -> round resolves with score. Seats are
+// read from the turn:start payloads (pairAndStart), never assumed.
 async function runGuessRound(io) {
-  console.log('\n=== RUN 1 — async guess round (guesser offline while drawer draws; reconnect + correct guess) ===')
+  console.log('\n=== RUN 1 — async guess round (step 15a echo assertions; guesser offline before seal; reconnect + correct guess) ===')
   await spawnServer('run1')
   const { word, runBots, drawerBot, guesserBot } = await pairAndStart(io, 'run1')
   const guesserName = guesserBot.name // 'A' or 'B' — the reconnecting identity
   const guesserUsername = guesserBot.username
 
-  // The GUESSER goes offline BEFORE drawing — the async disconnect branch is
+  // ALL strokes ride the async game:draw gate — recorded under <code>:rec.
+  // The guesser stays ONLINE through the drawing phase (step 15a): the
+  // drawer's own strokes echo back to the DRAWER only (sender-only), and the
+  // guesser receives ZERO live game:stroke echoes. Seats are role-adaptive
+  // (drawerBot/guesserBot read from the turn:start payloads — never assumed;
+  // the random first drawer alternates per round, rules.js createGame).
+  await drawStrokes(drawerBot, 13)
+
+  const drawerEchoes = drawerBot.log.filter((e) => e.event === 'game:stroke')
+  check(
+    'run1: step 15a — the async drawer receives game:stroke echoes for their own strokes (>=1)',
+    drawerEchoes.length >= 1 &&
+      drawerEchoes.every(
+        (e) =>
+          e.payload?.from === drawerBot.socket.id &&
+          Number.isFinite(e.payload?.x) &&
+          Number.isFinite(e.payload?.y)
+      ),
+    `${drawerEchoes.length} echo(es)`
+  )
+  check(
+    'run1: step 15a — the guesser receives ZERO game:stroke echoes during drawing',
+    !guesserBot.log.some((e) => e.event === 'game:stroke'),
+    `${guesserBot.log.filter((e) => e.event === 'game:stroke').length} echo(es)`
+  )
+
+  // The GUESSER goes offline BEFORE the seal — the async disconnect branch is
   // non-destructive (presence out; entry/profile/record/:rec stay), so the
   // game keeps running for the drawer. No conversion: the entry was async from
   // match time. No wire event goes to the drawer.
   guesserBot.socket.close()
-
-  // ALL strokes ride the async game:draw gate — recorded under <code>:rec,
-  // no live relay (the guesser sees them via the seal/snapshot `segments`).
-  await drawStrokes(drawerBot, 13)
 
   // The drawer submits early ("send it") — async-only, no payload -> seal
   // (subPhase 'guessing'). The guesser's reconnect snapshot below is the proof.

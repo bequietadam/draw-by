@@ -970,7 +970,27 @@ export function register(io, { now } = {}) {
       // rejected them, leaving `:rec` empty. Async-marked games record
       // segments under `code + ':rec'` exactly like the sync tap does.
       if (entry.code != null && asyncRooms.has(entry.code)) {
-        recordAsyncSegment(entry, socket.id, payload)
+        const recorded = recordAsyncSegment(entry, socket.id, payload)
+        // Step 15a (out-of-plan, user-approved): echo the recorded stroke to
+        // the SENDER'S socket ONLY — the client paints the canvas exclusively
+        // from `game:stroke` echoes (public/js/game.js renderStroke), so
+        // without this echo the async drawer sees a blank canvas ("cannot
+        // draw"). Payload shape mirrors the sync broadcast below. Sender-only
+        // by design: async strokes stay private until replay — the guesser
+        // must keep receiving ZERO async echoes (scripts/smoke-modes.js
+        // asserts that). recordAsyncSegment validates the payload before
+        // returning true, so the echoed values are guaranteed valid here.
+        if (recorded) {
+          const { x, y, last, color, size } = payload ?? {}
+          sockets.get(socket.id)?.emit('game:stroke', {
+            x,
+            y,
+            last: last ?? null,
+            color,
+            size,
+            from: socket.id,
+          })
+        }
         return
       }
       // Sync fence — verbatim from before step 9.
