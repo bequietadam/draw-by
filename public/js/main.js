@@ -20,6 +20,12 @@
 //                     game-screen replay/restore on the same event)
 //   room:updated  → game.js   (guesser async notifies) + main.js (badge status
 //                     refresh WHILE the badge is already visible — never shows it)
+//   room:paused   → game.js   (game-modes step 11: freeze the paused game UI)
+//   game:resumed  → main.js   (game-modes step 10: screen switch back to the
+//                     game screen; game.js restores word/round/role + canvas
+//                     replay on the same event — step 11)
+//   room:error    → main.js   (game-modes step 12: lobby rejoin-failure status;
+//                     registered now so the coverage guard stays clean)
 
 import { createNet } from './net.js';
 import { showScreen, setPlayer, pushFeed } from './ui.js';
@@ -34,6 +40,11 @@ const CONTRACT_EVENTS = new Set([
   // main.js consumes room:snapshot/room:updated for the lobby badge. Listed
   // so the coverage guard below does not warn on a handled contract event.
   'room:snapshot', 'room:updated',
+  // game-modes (X1): resume contract — registered here so the coverage guard
+  // does not warn. Consumers: game.js freezes/restores on room:paused +
+  // game:resumed (step 11); main.js switches screens on game:resumed (below)
+  // and surfaces room:error as lobby status (step 12).
+  'room:paused', 'game:resumed', 'room:error',
 ]);
 
 // Module-scope handle for the quit-notice toast timer (step 11): back-to-back
@@ -104,6 +115,14 @@ function boot() {
     }
   });
 
+  // game-modes step 10: a sync-pause resume must land the player back on the
+  // game screen — the missing screen switch for any reconnect flow. Restore/UI
+  // (word, round/role, countdown, canvas replay from payload.segments) is
+  // game.js's job (step 11); this listener switches the screen only.
+  net.on('game:resumed', () => {
+    showScreen('screen-game');
+  });
+
   // ---- async-play step 12: lobby "game waiting" badge -----------------------
   // Shown when `room:snapshot` (async/converted games ONLY — live sync games
   // get no snapshot, step 10) indicates a pending async game: phase
@@ -151,6 +170,11 @@ function boot() {
       waitBadge.hidden = true; // 'done' (or unknown) → nothing pending
       return;
     }
+    // game-modes step 10: an async snapshot with a live phase means this device
+    // belongs to a pending async game (e.g. rejoin after a reconnect) — switch
+    // to the game screen. game.js independently consumes the same event for
+    // the canvas/state restore; the badge below is display-only.
+    showScreen('screen-game');
     waitBadge.textContent = waitBadgeText(payload);
     waitBadge.hidden = false;
   });
