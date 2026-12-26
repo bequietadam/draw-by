@@ -369,8 +369,11 @@ export function initGame(net, { onGameEnd } = {}) {
     const wasAsync = asyncPhase !== null;
     // Async-play step 11b: a new round supersedes any sealed/waiting guessing
     // state — async rounds resolve via targeted turn:start copies (they never
-    // emit turn:end). Sync games (asyncPhase === null) are untouched.
-    if (asyncPhase !== null) {
+    // emit turn:end). Step 17 (out-of-plan): the gate also ORs in
+    // pairedMode === 'async' so the FIRST round of a fresh async game (where
+    // asyncPhase is still null) enters this branch. Sync games are identified
+    // by pairedMode !== 'async' AND asyncPhase === null → untouched.
+    if (asyncPhase !== null || pairedMode === 'async') {
       asyncPhase = 'drawing';
       guessStarted = false;
       asyncEndsAt = null;
