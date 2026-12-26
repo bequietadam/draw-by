@@ -52,9 +52,28 @@ const CONTRACT_EVENTS = new Set([
 let quitNoticeTimer = null;
 
 function boot() {
+  // ---- game-modes step 12 (A5): URL room code + auto-rejoin + URL sync -----
+  // Same shape as lobby.js's CODE_RE (module-private there, so duplicated):
+  // 5 chars from the unambiguous alphabet. A valid `/?room=CODE` prefills the
+  // join input and queues ONE `room:join {code}` after the first `connected`
+  // status — net.js auto-fires `player:identify` first (socket.io orders per
+  // connection), so the server resolves identity before the join (A5).
+  const CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
+  const urlRoomParam = new URLSearchParams(window.location.search).get('room');
+  const urlRoomCode = urlRoomParam && CODE_RE.test(urlRoomParam) ? urlRoomParam : null;
+
+  let lobby = null; // {setStatus} — captured from initLobby below; onStatus uses it
+  let autoJoinEmitted = false; // room:join fires EXACTLY ONCE (A5)
+
   const net = createNet({
     onStatus(state, detail) {
-      if (state === 'disconnected') {
+      if (state === 'connected') {
+        // A5: the first `connected` status triggers the one-shot auto-rejoin.
+        if (urlRoomCode && !autoJoinEmitted) {
+          autoJoinEmitted = true;
+          net.emit('room:join', { code: urlRoomCode });
+        }
+      } else if (state === 'disconnected') {
         pushFeed('Connection lost — trying to reconnect…');
       } else if (state === 'error') {
         console.warn('[draw-by] socket error:', detail);
@@ -64,9 +83,15 @@ function boot() {
 
   let lastPair = null; // {you, opponent} from the latest paired payload
 
-  initLobby(net, {
+  lobby = initLobby(net, {
     onPaired(payload) {
       lastPair = payload ?? null;
+      // A5 URL sync (step 7 / X5): `paired` carries the room code — reflect it
+      // in the URL so the current game is shareable. replaceState (no history
+      // entry): back/forward never re-triggers a rejoin.
+      if (payload?.code) {
+        history.replaceState(null, '', `/?room=${encodeURIComponent(payload.code)}`);
+      }
       showScreen('screen-game');
       setPlayer('you', payload?.you);
       setPlayer('opponent', payload?.opponent);
@@ -76,6 +101,15 @@ function boot() {
       // lobby.js already surfaced the code in #room-code; wait for `paired`.
     },
   });
+
+  // A5 boot prefill: a valid URL code lands in #room-code with "Rejoining…"
+  // surfaced right away; the room:join emit itself waits for the first
+  // `connected` status (above), so identity always precedes the join.
+  if (urlRoomCode) {
+    const roomInput = document.getElementById('room-code');
+    if (roomInput) roomInput.value = urlRoomCode;
+    lobby.setStatus('Rejoining…');
+  }
 
   const game = initGame(net, {
     // NO-OP (PLAN-polish step 7b / assumption 4): the final-score banner rendered
@@ -98,6 +132,9 @@ function boot() {
   // the server aborts the room and emits game:left to the opponent.
   document.getElementById('home-btn')?.addEventListener('click', () => {
     net.emit('game:leave');
+    // A5: Home clears the room code from the URL (replaceState — no history
+    // entry, so back/forward never re-triggers a rejoin).
+    history.replaceState(null, '', '/');
     showScreen('screen-lobby');
   });
 
@@ -121,6 +158,12 @@ function boot() {
   // game.js's job (step 11); this listener switches the screen only.
   net.on('game:resumed', () => {
     showScreen('screen-game');
+  });
+
+  // game-modes step 12 (A5): a failed join/rejoin surfaces as lobby status.
+  // Server reason is 'not-found' | 'full' (step 7) — one message covers both.
+  net.on('room:error', () => {
+    lobby?.setStatus("Couldn't rejoin — room not found/full");
   });
 
   // ---- async-play step 12: lobby "game waiting" badge -----------------------
