@@ -532,6 +532,12 @@ export function initGame(net, { onGameEnd } = {}) {
   // guessStarted} (no phase field). Drives the D-4 countdown + button + gate.
   net.on('room:updated', (payload = {}) => {
     if (!payload) return;
+    // Step 18b: drawer notification — guesser started the round
+    if (payload.drawerNotify) {
+      const name = payload.username ?? 'The other player'
+      pushFeed(`${name} is guessing…`);
+      return;
+    }
     const isGuessNotify = payload.phase === 'guessing'
       || typeof payload.guessStarted === 'boolean';
     if (!isGuessNotify) return; // not an async guesser notify — ignore

@@ -1338,12 +1338,19 @@ export function register(io, { now } = {}) {
       if (entry.players[record.state.guesser] !== socket.id) return // guesser only
       const next = startGuessTurn(record)
       store.set(entry.code, next) // persist under the bare code
-      // Notify the GUESSER ONLY (minimal — the drawer doesn't need to know):
-      // guesserView carries endsAt + guessStarted (they drive the 11b
-      // countdown/button); word-free (doc 01 §4.5). The sender is verified to
-      // BE the guesser above, so this is a direct emit (no sockets.get
-      // lookup needed).
+      // Notify the GUESSER (minimal): guesserView carries endsAt +
+      // guessStarted (they drive the 11b countdown/button); word-free (doc
+      // 01 §4.5). The sender is verified to BE the guesser above, so this is
+      // a direct emit (no sockets.get lookup needed). Step 18b: the drawer is
+      // notified separately, just below.
       socket.emit('room:updated', guesserView(next))
+      // Step 18b: notify the drawer that the guesser started the round
+      const drawerSocketId = entry.players[record.state.drawer]
+      const guesserUsername = profiles.get(socket.id)?.username ?? 'The other player'
+      sockets.get(drawerSocketId)?.emit('room:updated', {
+        drawerNotify: 'guessing',
+        username: guesserUsername
+      })
     })
 
     // ---- Round-flow (PLAN-round-flow step 2) ----
