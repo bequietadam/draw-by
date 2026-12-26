@@ -55,6 +55,11 @@
 //       60s) truncates :rec and notifies online clients: drawerBot receives the
 //       targeted turn:start round-2 copy (post-swap GUESSER, no word) —
 //       real-time wait, RESOLVE_TIMEOUT_MS budget.
+//     - STEP 15f (out-of-plan): the sweep resolution ALSO broadcasts the
+//       ASYNC-only `round:end` {reason:'timeout', word} note to BOTH players
+//       BEFORE the resolution notify. The guesser is ABSENT here, so the proof
+//       is the online drawer's log: round:end arrives BEFORE the resolution
+//       event (turn:start round 2 / game:end) and carries the round-1 word.
 //     - The absent bot reconnects -> the snapshot expectations follow the
 //       ACTUAL post-swap seat: the round-1 guesser is the round-2 DRAWER (word
 //       present; a post-swap guesser would instead show NO word + D-4 waiting,
@@ -75,6 +80,10 @@
 //     - The guesser then starts the round (D-4) and guesses correctly -> the
 //       EXISTING resolution path resolves the round (turn:start round 2 +
 //       seat swap via rules.js advance).
+//     - STEP 15f (out-of-plan): the correct-guess resolution ALSO broadcasts
+//       the ASYNC-only `round:end` {reason:'correct', word, guesserUsername}
+//       note to BOTH players BEFORE the round-2 turn:start copies — asserted
+//       on both bots (payload + log ordering).
 //
 // BYTES/ROUND: each run logs the JSON byte length of the snapshot `segments`
 // (doc 01 §2.1 sanity check). The smoke's strokes are a handful of light taps —
@@ -699,6 +708,25 @@ async function runTimeoutRound(io) {
     )
   }
 
+  // Step 15f (out-of-plan, user-approved): the sweep resolution (guessing-phase
+  // timeout) broadcasts the ASYNC-only `round:end` {reason:'timeout', word}
+  // note to BOTH players BEFORE the resolution notify. The guesser is ABSENT
+  // here, so the proof is the online drawer's arrival-ordered log: exactly one
+  // round:end (this run's single resolution), carrying the ENDED round's word,
+  // and it precedes the resolution event (turn:start round 2 / game:end).
+  const reIdx2 = drawerBot.log.findIndex((e) => e.event === 'round:end')
+  const reP2 = reIdx2 >= 0 ? drawerBot.log[reIdx2].payload : null
+  check(
+    'run2: sweep resolution broadcasts round-end {reason:timeout, word} to the online drawer',
+    !!reP2 && reP2.reason === 'timeout' && reP2.word === String(word),
+    JSON.stringify(reP2)?.slice(0, 200)
+  )
+  check(
+    'run2: round-end arrives BEFORE the resolution notify (drawer log order)',
+    reIdx2 >= 0 && drawerBot.log.indexOf(res) > reIdx2,
+    `roundEnd@${reIdx2} res@${drawerBot.log.indexOf(res)}`
+  )
+
   // The absent bot reconnects -> the snapshot must show the ADVANCED state
   // (round advanced, fresh drawing phase) with :rec truncated (segments empty).
   // The expectations follow the ACTUAL post-swap seat: the reconnecting bot was
@@ -822,6 +850,37 @@ async function runAutoSealRound(io) {
     JSON.stringify(echo)?.slice(0, 200)
   )
 
+  // Step 15f (out-of-plan, user-approved): the async resolution broadcasts the
+  // ASYNC-only `round:end` {reason:'correct', word, guesserUsername} note to
+  // BOTH players BEFORE the next turn:start copies (asserted via log ordering
+  // below) — the round is over, both learn the RESULT + THE WORD.
+  const reG = await waitFor(
+    guesserBot,
+    'round:end',
+    (p) => p?.reason === 'correct' && p?.word === String(word),
+    STEP_TIMEOUT_MS,
+    'run3 round:end (guesser)'
+  )
+  check(
+    'run3: round-end broadcast reaches the guesser bot — reason=correct + the word + the guesser username',
+    reG.payload?.reason === 'correct' &&
+      reG.payload?.word === String(word) &&
+      reG.payload?.guesserUsername === guesserBot.username,
+    JSON.stringify(reG.payload)?.slice(0, 200)
+  )
+  const reD = await waitFor(
+    drawerBot,
+    'round:end',
+    (p) => p?.reason === 'correct' && p?.word === String(word),
+    STEP_TIMEOUT_MS,
+    'run3 round:end (drawer)'
+  )
+  check(
+    'run3: round-end broadcast reaches the drawer bot too (BOTH players learn the word at resolution)',
+    reD.payload?.reason === 'correct' && reD.payload?.word === String(word),
+    JSON.stringify(reD.payload)?.slice(0, 200)
+  )
+
   const resG = await waitFor(
     guesserBot,
     ['turn:start', 'game:end'],
@@ -851,6 +910,25 @@ async function runAutoSealRound(io) {
       !('word' in resD.payload) &&
       !JSON.stringify(resD.payload).includes(String(word)),
     JSON.stringify(resD.payload)?.slice(0, 200)
+  )
+
+  // Step 15f ordering proof: the round-end event precedes the round-2
+  // turn:start copies in each bot's arrival-ordered log (server emits
+  // round:end BEFORE the resolution notify on both async resolution paths).
+  const roundEndBeforeNextTurn = (bot) => {
+    const re = bot.log.find((e) => e.event === 'round:end')
+    const ts = bot.log.find((e) => e.event === 'turn:start' && e.payload?.round === 2)
+    return !!re && !!ts && bot.log.indexOf(re) < bot.log.indexOf(ts)
+  }
+  check(
+    'run3: round-end arrives BEFORE the round-2 turn:start (guesser bot)',
+    roundEndBeforeNextTurn(guesserBot),
+    guesserBot.log.map((e) => e.event).join(',')
+  )
+  check(
+    'run3: round-end arrives BEFORE the round-2 turn:start (drawer bot)',
+    roundEndBeforeNextTurn(drawerBot),
+    drawerBot.log.map((e) => e.event).join(',')
   )
 
   const failed = results.filter((r) => !r.ok)

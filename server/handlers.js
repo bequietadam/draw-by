@@ -26,7 +26,8 @@
 //             (plus 7a's timer:set, step 9's game:submit, step 16's
 //             game:startRound).
 //   Outbound: paired, room:created, turn:start, game:stroke, game:guess,
-//             turn:end, game:end, game:left (plus 7a's timer:error).
+//             turn:end, round:end (ASYNC-only round-end note, step 15f),
+//             game:end, game:left (plus 7a's timer:error).
 //
 // Documented decisions (step 7b):
 //   - profile:set rejection policy: invalid username or unknown countryCode ->
@@ -262,6 +263,28 @@
 //     IDENTICAL payload game:submit emits (same helper). The client needs NO
 //     change: the D-4 Start-round flow already handles it. Empty-canvas
 //     behavior is identical too — neither seal path gates on `:rec` contents.
+//
+// Step 15f (out-of-plan, user-approved): async round-end banner with result
+// and word.
+//   - ASYNC rounds used to end SILENTLY: on resolution (correct guess /
+//     guessing-phase timeout) the next round's turn:start copies arrived with
+//     no round-end-like event (sync emits turn:end — game.js #onTurnEnded).
+//     BOTH async resolution paths now broadcast a NEW `round:end` event
+//     {reason:'correct'|'timeout', word, guesserUsername? (correct only)} to
+//     BOTH players BEFORE the resolution notify (the targeted turn:start
+//     copies or the final game:end): the round is over — both players learn
+//     the RESULT + THE WORD (e.g. "Round over — time's up. The word was X").
+//   - WORD SECRECY: `round:end` fires ONLY at resolution — the one intended
+//     leak point (doc 01 §4.5 secrecy holds until now). Every pre-resolution
+//     wire surface stays word-free (turn:start guesser copy, notifySealed
+//     room:updated, guesser room:snapshot, game:guess echo) — unchanged.
+//   - NEW event, not a turn:end reuse: sync's turn:end stays BYTE-IDENTICAL
+//     (game.js untouched — smoke-sync/smoke-modes green by construction), and
+//     the client's turn:end handler's sync-only side effects (round banner +
+//     Next-round button + winner marking) never fire for async. The client
+//     renders a feed-only note (pushFeed, persists while the next round
+//     starts — no timers). Sync games never receive round:end, so no client
+//     gating is needed.
 
 import { RULES, applyGuess, createGame } from './rules.js'
 import { startAsyncTurn, submitTurn, guesserView, sweepDeadlines, guessTurn, startGuessTurn } from './asyncRound.js'
@@ -569,6 +592,19 @@ export function register(io, { now } = {}) {
       if (!entry) continue
       const after = room?.state
       if (!after) continue
+      // Step 15f (out-of-plan, user-approved): ASYNC round-end note — the
+      // guessing-phase deadline expired without a correct guess (tick/giveUp
+      // via asyncRound.sweepDeadlines). Broadcast {reason:'timeout', word} to
+      // BOTH players BEFORE the resolution notify (the turn:start copies below
+      // or the final game:end): the round is over — both players learn the
+      // word (resolution is the ONLY wire leak point; doc 01 §4.5 secrecy
+      // holds until now). `after.lastResult.word` is the ENDED round's word
+      // (after.word would be the NEW round's). New event — sync turn:end
+      // untouched; sync games never receive round:end.
+      broadcast(entry, 'round:end', {
+        reason: 'timeout',
+        word: after.lastResult?.word ?? null,
+      })
       if (after.phase !== 'playing') {
         // Game over: minimal final-state broadcast (same payload as 11a-i).
         broadcast(entry, 'game:end', {
@@ -1150,6 +1186,20 @@ export function register(io, { now } = {}) {
           // notify, so the next round starts from a clean replay (owner
           // directive). Same bare-code key convention as the async state.
           store.set(entry.code + ':rec', { recordings: [] })
+          // Step 15f (out-of-plan, user-approved): ASYNC round-end note —
+          // broadcast {reason:'correct', word, guesserUsername} to BOTH
+          // players BEFORE the resolution notify (the turn:start copies below
+          // or the final game:end): the round is over — both players learn the
+          // word (resolution is the ONLY wire leak point; doc 01 §4.5 secrecy
+          // holds until now). `before.guesser` is the PRE-advance guesser
+          // (advance swaps roles); `after.lastResult.word` is the ENDED round's
+          // word (after.word would be the NEW round's). New event — sync
+          // turn:end untouched; sync games never receive round:end.
+          broadcast(entry, 'round:end', {
+            reason: 'correct',
+            word: after.lastResult?.word ?? null,
+            guesserUsername: profiles.get(entry.players[before.guesser])?.username ?? '',
+          })
           // Correct guess — notify (word-free guesser views; drawer copies
           // may carry the word — turn:start discipline).
           if (after.phase !== 'playing') {

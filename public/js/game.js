@@ -17,7 +17,9 @@
 // input is gated until the round started (button-first — pre-start guesses get only
 // the generic correct:false echo, no dedicated feedback). Async rounds NEVER emit
 // `turn:end` — resolution arrives as targeted `turn:start` copies / `game:end`
-// (server notify seam), which the existing handlers below already cover.
+// (server notify seam), which the existing handlers below already cover; step
+// 15f adds an ASYNC-only `round:end` note event (result + word) broadcast to
+// BOTH players at resolution, BEFORE those copies.
 // Step 11c (out-of-plan): the async DRAWER can seal their drawing early — a
 // "Submit drawing" button (created in code; index.html is out of scope) emits
 // the EXISTING `game:submit` wire event (no payload; server guards async entry
@@ -35,6 +37,15 @@
 //               also feeds the header chips' .player-score spans (matched by
 //               data-username; missing chips/spans are silently skipped);
 //               points: points earned this round (0 when nobody guessed)
+//   round:end  {reason, word, guesserUsername?}   ASYNC-ONLY (step 15f,
+//                out-of-plan): broadcast to BOTH players at async round
+//                resolution (correct guess / guessing-phase timeout), BEFORE
+//                the next turn:start copies (or the final game:end). reason:
+//                'correct'|'timeout'; word = the ENDED round's word — both
+//                players learn it at resolution (the only leak point, doc 01
+//                §4.5). guesserUsername: the guessing player (correct only).
+//                Sync NEVER emits it (turn:end remains sync-only) — the note
+//                handler below needs no gating.
 //   game:end    {turnsPlayed}
 
 import { pushFeed, setRound, setRole, setTimer } from './ui.js';
@@ -645,6 +656,27 @@ export function initGame(net, { onGameEnd } = {}) {
         nextRoundBtn.disabled = false;
         nextRoundBtn.textContent = 'Next round';
       }
+    }
+  });
+
+  // Step 15f (out-of-plan, user-approved): ASYNC round-end note — the async
+  // resolution paths (game:guess correct branch / sweepResolve timeout)
+  // broadcast `round:end` {reason, word, guesserUsername?} to BOTH players
+  // BEFORE the next turn:start copies (or the final game:end). FEED-ONLY via
+  // the existing pushFeed pattern: the note persists while the next round
+  // starts (no timers), and there are NO banner/button side effects — async
+  // advances automatically, so the sync turn:end round-banner / Next-round
+  // flow above stays sync-only. GATING: none needed — sync games NEVER
+  // receive this event (the server emits it only on async paths), so sync
+  // behavior is unchanged by construction.
+  net.on('round:end', (payload = {}) => {
+    const word = typeof payload.word === 'string' ? payload.word : null;
+    if (payload.reason === 'correct') {
+      pushFeed(
+        `Round over — ${payload.guesserUsername ?? 'Someone'} guessed it!${word ? ` The word was ${word}` : ''}`
+      );
+    } else {
+      pushFeed(`Round over — time's up.${word ? ` The word was ${word}` : ''}`);
     }
   });
 
