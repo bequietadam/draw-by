@@ -352,6 +352,15 @@ async function pairAndStart(io, label) {
       pairedB?.you?.username === 'SmokeB' &&
       pairedB?.opponent?.username === 'SmokeA'
   )
+  // Step 15c2 (out-of-plan): the paired payload carries the game mode — the
+  // client's async waiting-note gate source (paired precedes the first
+  // turn:start, so the mode is known before any async marker can exist).
+  // Mode is mode — SMOKE SEAT RULE safe (no seat assumption).
+  check(
+    `${label}: paired payload carries mode='async' (15c2 note-gate source)`,
+    pairedA?.mode === 'async' && pairedB?.mode === 'async',
+    `A.mode=${JSON.stringify(pairedA?.mode)} B.mode=${JSON.stringify(pairedB?.mode)}`
+  )
 
   const tsA = (await waitFor(A, 'turn:start', null, STEP_TIMEOUT_MS, `${label} turn:start A`)).payload
   const tsB = (await waitFor(B, 'turn:start', null, STEP_TIMEOUT_MS, `${label} turn:start B`)).payload

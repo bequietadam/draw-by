@@ -326,14 +326,20 @@ export function initGame(net, { onGameEnd } = {}) {
 
   // --- server events -------------------------------------------------------
   // Step 15c (out-of-plan): capture the opponent's username for the async
-  // waiting note. The `paired` payload {you, opponent:{username}, code}
-  // (handlers.js:455-460) ALWAYS arrives before the first turn:start
-  // (startGame sends the paired copies first — handlers.js:686-687). main.js
-  // keeps its own `lastPair` copy for the player chips; this is game.js's
-  // LOCAL copy — no cross-file plumbing needed.
+  // waiting note. Step 15c2 (out-of-plan): ALSO capture `mode` — the paired
+  // payload {you, opponent:{username}, code, mode} (handlers.js sendPaired)
+  // ALWAYS arrives before the first turn:start (startGame sends the paired
+  // copies first), so the game mode is known BEFORE any client-side async
+  // marker (asyncPhase) can exist — that is what gives the waiting note full
+  // round-1 coverage in a FRESH async game. main.js keeps its own `lastPair`
+  // copy for the player chips; this is game.js's LOCAL copy — no
+  // cross-file plumbing needed.
   let opponentUsername = null;
+  let pairedMode = null; // 'sync' | 'async' from `paired` (15c2); room:snapshot
+                         // (async-only, reconnect) also sets 'async' (15c2)
   net.on('paired', (payload = {}) => {
     if (payload?.opponent?.username) opponentUsername = payload.opponent.username;
+    if (payload?.mode === 'async' || payload?.mode === 'sync') pairedMode = payload.mode;
   });
 
   net.on('turn:start', (payload = {}) => {
@@ -342,6 +348,8 @@ export function initGame(net, { onGameEnd } = {}) {
     // asyncPhase !== null means this game already carried async state (a
     // prior seal's room:updated, or a room:snapshot). Sync games keep
     // asyncPhase null forever, so the 15c note can NEVER fire there.
+    // Step 15c2: the waiting-note gate below ORs this with pairedMode ===
+    // 'async' (the paired-carried mode) — see the note site.
     const wasAsync = asyncPhase !== null;
     // Async-play step 11b: a new round supersedes any sealed/waiting guessing
     // state — async rounds resolve via targeted turn:start copies (they never
@@ -384,17 +392,21 @@ export function initGame(net, { onGameEnd } = {}) {
     // Step 15c (out-of-plan): ASYNC-ONLY waiting note for the GUESSER — while
     // the opponent (drawer) is drawing, the guesser's canvas stays blank
     // (async games relay NO live strokes; the recording arrives only at seal),
-    // so name WHO they are waiting for. Gate: `wasAsync` (the existing async
-    // awareness, snapshot above) + role 'guesser' — the drawing phase just
-    // began. No note lifecycle (no timer/clearing): the feed simply carries
-    // the note, same pattern as the room:paused note below.
-    // COVERAGE (reported to owner, 2026-12-26): asyncPhase is non-null only
-    // after this client already received async state — a FRESH async game's
-    // first rounds have no client-side async marker (paired carries no mode;
-    // the turn:start payload is identical to sync's), so the note appears from
-    // the round after the guesser's first seal. Full round-1 coverage needs
-    // mode on `paired` (server change — outside this step's write scope).
-    if (role === 'guesser' && wasAsync) {
+    // so name WHO they are waiting for. Gate: async-per-paired-mode + role
+    // 'guesser' — the drawing phase just began. No note lifecycle (no
+    // timer/clearing): the feed simply carries the note, same pattern as the
+    // room:paused note below.
+    // COVERAGE (step 15c2 FIXED the 15c round-1 gap): `paired` now carries
+    // `mode` and paired ALWAYS precedes the first turn:start, so a FRESH
+    // async game's guesser gets the note from ROUND 1 (pairedMode ===
+    // 'async') — whichever seat they hold; the mode knowledge is
+    // seat-agnostic. `wasAsync` is KEPT as an OR-fallback, deliberately NOT
+    // redundant: the old 9b sync→async conversion is REMOVED (game-modes A6),
+    // but startGame's async branch still runs for a sync-mode entry when a
+    // socket is absent (defensive race net) — there paired carries 'sync'
+    // while the game runs async, and only asyncPhase reveals it. Dropping
+    // wasAsync would silently lose that coverage.
+    if (role === 'guesser' && (pairedMode === 'async' || wasAsync)) {
       pushFeed(`Waiting for ${opponentUsername ?? 'the other player'}'s drawing…`);
     }
     if (role === 'drawer') {
@@ -433,6 +445,9 @@ export function initGame(net, { onGameEnd } = {}) {
   // (doc 01 §4.5): the word is NEVER read on the guesser path.
   net.on('room:snapshot', (payload = {}) => {
     if (!payload || payload.mode !== 'async') return; // safety: async records only
+    pairedMode = 'async'; // 15c2: the guard above proves this snapshot is
+                          // async-only (reconnect path) — feed the note gate's
+                          // async flag (paired already covers fresh games)
     asyncPhase = typeof payload.phase === 'string' ? payload.phase : null;
     guessStarted = payload.guessStarted === true;
     asyncEndsAt = typeof payload.endsAt === 'number' ? payload.endsAt

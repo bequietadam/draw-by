@@ -441,13 +441,18 @@ export function register(io, { now } = {}) {
     return min === Infinity ? RULES.UNLIMITED : min
   }
 
-  // `paired {you:{id,username,flag,flagUrl}, opponent:{username,flag,flagUrl}, code}`,
+  // `paired {you:{id,username,flag,flagUrl}, opponent:{username,flag,flagUrl}, code, mode}`,
   // targeted. flagUrl included so Group A (custom-SVG) players render their
   // flag client-side — step 16b, out-of-plan user-approved fix.
   // game-modes X5: `code` rides the payload so EVERY game is URL-shareable
   // (`/?room=CODE`); quick-match games carry their generated code too
   // (startGame reorders ensureAsyncCode BEFORE sendPaired).
-  const sendPaired = (selfId, otherId, code = null) => {
+  // Step 15c2 (out-of-plan): `mode` ('sync'|'async' — entry.mode, normalized
+  // at startGame) rides the payload too. paired ALWAYS precedes the first
+  // turn:start, so the client knows the game mode before any client-side
+  // async marker (asyncPhase) can exist — full round-1 coverage for the
+  // async waiting-note gate (game.js).
+  const sendPaired = (selfId, otherId, code = null, mode = 'sync') => {
     const s = sockets.get(selfId)
     const me = profiles.get(selfId)
     const op = profiles.get(otherId)
@@ -456,6 +461,7 @@ export function register(io, { now } = {}) {
       you: { id: selfId, username: me.username, flag: me.flag, flagUrl: me.flagUrl ?? null },
       opponent: { username: op.username, flag: op.flag, flagUrl: op.flagUrl ?? null },
       code,
+      mode,
     })
   }
 
@@ -682,9 +688,10 @@ export function register(io, { now } = {}) {
     // ':rec' stays recordings-only). Room games already carry their code
     // (idempotent no-op here); the async branch below re-calls it harmlessly.
     ensureAsyncCode(entry)
-    // X5: AFTER entry + ensureAsyncCode — both paired copies carry the code.
-    sendPaired(idA, idB, entry.code)
-    sendPaired(idB, idA, entry.code)
+    // X5: AFTER entry + ensureAsyncCode — both paired copies carry the code;
+    // 15c2: + entry.mode (both copies carry the game mode).
+    sendPaired(idA, idB, entry.code, entry.mode)
+    sendPaired(idB, idA, entry.code, entry.mode)
     // Async-play step 8b: mode branch (doc 01 §4.3) — game-modes X8: explicit
     // async games (entry.mode === 'async') take this SAME branch from match
     // time; the socket-absent check remains as a defensive race net. Either
