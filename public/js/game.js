@@ -325,8 +325,24 @@ export function initGame(net, { onGameEnd } = {}) {
   });
 
   // --- server events -------------------------------------------------------
+  // Step 15c (out-of-plan): capture the opponent's username for the async
+  // waiting note. The `paired` payload {you, opponent:{username}, code}
+  // (handlers.js:455-460) ALWAYS arrives before the first turn:start
+  // (startGame sends the paired copies first — handlers.js:686-687). main.js
+  // keeps its own `lastPair` copy for the player chips; this is game.js's
+  // LOCAL copy — no cross-file plumbing needed.
+  let opponentUsername = null;
+  net.on('paired', (payload = {}) => {
+    if (payload?.opponent?.username) opponentUsername = payload.opponent.username;
+  });
+
   net.on('turn:start', (payload = {}) => {
     hideRoundBanner();
+    // Step 15c: snapshot the async awareness BEFORE the reset branch below —
+    // asyncPhase !== null means this game already carried async state (a
+    // prior seal's room:updated, or a room:snapshot). Sync games keep
+    // asyncPhase null forever, so the 15c note can NEVER fire there.
+    const wasAsync = asyncPhase !== null;
     // Async-play step 11b: a new round supersedes any sealed/waiting guessing
     // state — async rounds resolve via targeted turn:start copies (they never
     // emit turn:end). Sync games (asyncPhase === null) are untouched.
@@ -351,6 +367,22 @@ export function initGame(net, { onGameEnd } = {}) {
     // known — drawer → disabled, guesser → enabled (sync AND async; also covers
     // the round:next role swap, which arrives as a fresh turn:start).
     syncGuessGate();
+    // Step 15c (out-of-plan): ASYNC-ONLY waiting note for the GUESSER — while
+    // the opponent (drawer) is drawing, the guesser's canvas stays blank
+    // (async games relay NO live strokes; the recording arrives only at seal),
+    // so name WHO they are waiting for. Gate: `wasAsync` (the existing async
+    // awareness, snapshot above) + role 'guesser' — the drawing phase just
+    // began. No note lifecycle (no timer/clearing): the feed simply carries
+    // the note, same pattern as the room:paused note below.
+    // COVERAGE (reported to owner, 2026-12-26): asyncPhase is non-null only
+    // after this client already received async state — a FRESH async game's
+    // first rounds have no client-side async marker (paired carries no mode;
+    // the turn:start payload is identical to sync's), so the note appears from
+    // the round after the guesser's first seal. Full round-1 coverage needs
+    // mode on `paired` (server change — outside this step's write scope).
+    if (role === 'guesser' && wasAsync) {
+      pushFeed(`Waiting for ${opponentUsername ?? 'the other player'}'s drawing…`);
+    }
     if (role === 'drawer') {
       // the drawer is the only one who ever sees the word
       if (roleBadge && payload.word) roleBadge.textContent = `Draw: ${payload.word}`;
