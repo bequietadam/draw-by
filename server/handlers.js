@@ -133,39 +133,30 @@
 //     like sync rooms do (recordAsyncSegment, fenced to valid in-round
 //     drawing); the sync path is byte-for-byte unchanged.
 //
-// Async-play (PLAN-async-play step 9b): sync→async conversion on disconnect.
+// Async-play (PLAN-async-play step 9b): room codes + segment recording.
 //   - startGame assigns a room code to EVERY game via ensureAsyncCode (quick-
 //     match games used to be code=null), and game:draw records segments under
 //     `code + ':rec'` for ALL games (sync included) — additive AFTER the
 //     verbatim broadcast/relay, so the live path is byte-for-byte unchanged.
-//   - Disconnect of a live SYNC game CONVERTS it to async instead of aborting
-//     (the real async entry path — step 9's finding): rules state extracted
-//     from the GameRoom, recordings preserved under `code + ':rec'`, the room
-//     silenced (abort() clears its timers and stops events — no destructive
-//     cleanup), code assigned + asyncRooms-marked, and the record
-//     {state, subPhase:'drawing', endsAt} persisted under the BARE code.
-//     endsAt policy: PRESERVE the in-progress turn's remaining wall-clock
-//     deadline when extractable (state.deadline, already aligned); otherwise
-//     fall back to asyncRound semantics (fresh full drawing window; unlimited
-//     → null). NO timers, NO auto-advance — the store sweeper resolves expiry.
-//     games entry/profile/:rec recording kept; the returning player resumes
-//     via fetch-on-connect (step 10). game:leave stays abort-as-today; both
-//     players disconnecting still persists the conversion (24h TTL + sweeper
-//     handle abandonment).
+//   - game-modes step 5 (A6): the 9b sync→async CONVERSION ON DISCONNECT IS
+//     REMOVED — a sync disconnect now PAUSES the game in place (GameRoom
+//     pause() + entry.paused, `room:paused` to the remaining player); a
+//     second disconnect destroys it (A3). asyncRooms stays the authoritative
+//     async marker, populated only at startGame's async branch (X8).
 //
 // Async-play (PLAN-async-play step 10): fetch-on-connect room snapshot.
 //   - Device-id-keyed lookup: games entries now carry `deviceIds: [idA, idB]`
 //     (filled at startGame from the deviceIds map / profiles, refreshed in
-//     `player:identify` — pairing may precede identify — and at the 9b
-//     sync→async conversion). The games Map is NOT re-keyed (later steps'
+//     `player:identify` — pairing may precede identify — and at the sync
+//     pause in the disconnect handler). The games Map is NOT re-keyed (later steps'
 //     work); lookup scans entries for the identified deviceId.
 //   - Trigger: `player:identify` and `profile:set` call maybeSendSnapshot();
 //     at most ONE snapshot per connection (snapshotSent guard, cleared on
 //     disconnect). Live SYNC games get NO snapshot — normal live flow
-//     continues (a sync game converts to async the moment a player
-//     disconnects per step 9b, so a live sync game always has both sockets
-//     live; the brief reconnect race before the old socket's disconnect fires
-//     is a known limitation deferred to the identity-based re-keying step).
+//     continues (a sync disconnect PAUSES the game per game-modes step 5;
+//     resume is identity-driven, step 6 — the brief reconnect race before the
+//     old socket's disconnect fires is a known limitation deferred to the
+//     identity-based re-keying step).
 //   - Snapshot: {mode:'async', code, phase (record subPhase: drawing|guessing|
 //     done), role, round, turns, wordLength, score, deadline (endsAt|null),
 //     opponentOnline}. A sweepDeadlines on-access read resolves expired
@@ -852,6 +843,7 @@ export function register(io, { now } = {}) {
       }
       // Sync fence — verbatim from before step 9.
       if (!entry.room || entry.room.aborted) return
+      if (entry.room.paused) return // game-modes X4: frozen while paused
       const room = entry.room
       if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
@@ -970,6 +962,7 @@ export function register(io, { now } = {}) {
         return
       }
       if (!entry?.room || entry.room.aborted) return
+      if (entry.room.paused) return // game-modes X4: frozen while paused
       const room = entry.room
       if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
@@ -994,6 +987,7 @@ export function register(io, { now } = {}) {
     socket.on('game:giveup', () => {
       const entry = games.get(socket.id)
       if (!entry?.room || entry.room.aborted) return
+      if (entry.room.paused) return // game-modes X4: frozen while paused
       const room = entry.room
       if (room.waitingForNext) return // round-end wait: ignore in-game relays
       if (room.state.phase !== 'playing') return
@@ -1089,6 +1083,7 @@ export function register(io, { now } = {}) {
     socket.on('round:next', () => {
       const entry = games.get(socket.id)
       if (!entry?.room) return
+      if (entry.room.paused) return // game-modes X4: frozen while paused
       const room = entry.room
       if (!room.waitingForNext) return
       const index = entry.players.indexOf(socket.id)
@@ -1134,25 +1129,37 @@ export function register(io, { now } = {}) {
         pairing.leave(socket.id)
         return
       }
-      // Async-play step 9b: disconnect branch for a live SYNC game — CONVERT
-      // to async instead of aborting (the real async entry path; doc 01
-      // §5.2-2/§5.2-3 owner decision). Extract the rules state, preserve the
-      // recordings under `code + ':rec'`, silence the GameRoom (abort() clears
-      // its timers and stops events — it is the silencing mechanism only; the
-      // destructive sync cleanup below does NOT run for this game), assign the
-      // code + mark asyncRooms, and persist the async record {state,
-      // subPhase, endsAt} under the BARE code. The returning player resumes
-      // via fetch-on-connect (step 10); the sweeper resolves deadline expiry
-      // (no timers here, no auto-advance — assumption 7a). Games entry,
-      // profiles and the :rec recording are KEPT. Both players disconnecting
-      // is fine: the second disconnect lands in the async branch above (no
-      // double conversion) and the 24h TTL + sweeper handle abandonment.
-      if (entry && entry.room) {
-        const code = ensureAsyncCode(entry)
-        asyncRooms.add(code)
-        // Async-play step 10: refresh device ids on the entry so the
-        // fetch-on-connect lookup can find this game by device (the
+      // game-modes step 5 (A6/X4): the old 9b sync→async CONVERSION is
+      // REMOVED — a sync disconnect now PAUSES the game in place (A4 freeze)
+      // instead. Only SYNC entries reach this branch: async-marked games
+      // returned above, and async marking happens only in startGame's async
+      // branch (entry.room === null there), so the asyncRooms guard is a
+      // defensive net, not a live route.
+      if (entry && entry.room && !asyncRooms.has(entry.code)) {
+        // A3(b): a disconnect on an ALREADY-paused game means both players
+        // are gone — destroy: abort the room, delete both games entries +
+        // both profiles, pairing leave for both sides. No emit (nobody left).
+        if (entry.paused) {
+          for (const pid of entry.players) {
+            profiles.delete(pid)
+            sockets.delete(pid)
+            deviceIds.delete(pid)
+            games.delete(pid)
+          }
+          leavePairing(entry)
+          entry.room.abort()
+          return
+        }
+        // First disconnect: freeze in place (A4) — GameRoom.pause() sets the
+        // paused flag and clears BOTH timers, emitting nothing; the handlers
+        // emit room:paused here. No timers are scheduled (A3: no pause TTL —
+        // a paused game is destroyed only by player action or restart).
+        entry.room.pause()
+        entry.paused = true
+        // Async-play step 10 pattern: refresh device ids on the entry so the
+        // identity-driven resume (step 6) can find this game by device (the
         // disconnecting player's deviceId is read before it is deleted below).
+        // PROFILES ARE KEPT (X7: identity restore on rejoin).
         if (Array.isArray(entry.deviceIds)) {
           for (let i = 0; i < entry.players.length; i += 1) {
             const pid = entry.players[i]
@@ -1160,21 +1167,23 @@ export function register(io, { now } = {}) {
             if (dev) entry.deviceIds[i] = dev
           }
         }
-        const state = entry.room.state // GameRoom.state IS the rules.js state
-        // endsAt policy: PRESERVE the in-progress turn's remaining wall-clock
-        // deadline when extractable (timed mode: state.deadline is epoch ms,
-        // already aligned with the record contract). Otherwise fall back to
-        // asyncRound semantics: a fresh full drawing window (timed) or null
-        // (unlimited — the drawer must submit; never a timer).
-        const record =
-          typeof state.deadline === 'number' && state.deadline > Date.now()
-            ? { state, subPhase: 'drawing', endsAt: state.deadline }
-            : startAsyncTurn({ state, subPhase: 'drawing', endsAt: null })
-        getStore().set(code, record) // bare code = async state; ':rec' stays recordings
-        entry.room.abort() // silence: clear timers, no further events
+        // Presence out for the dead socket. pairing.leave removes the dead
+        // sid from the pairing room record (the other player still holds it,
+        // so the record survives); leavePairing runs when both are gone.
         sockets.delete(socket.id)
         deviceIds.delete(socket.id)
         pairing.leave(socket.id)
+        // X1: notify the REMAINING player — room:paused {code, username},
+        // username = the DISCONNECTING player (profiles kept, so readable).
+        const pausedUsername = profiles.get(socket.id)?.username ?? ''
+        for (const pid of entry.players) {
+          if (pid !== socket.id) {
+            sockets.get(pid)?.emit('room:paused', {
+              code: entry.code,
+              username: pausedUsername,
+            })
+          }
+        }
         return
       }
       // Step 7b cleanup (sync games — today's abort path, verbatim): profile
