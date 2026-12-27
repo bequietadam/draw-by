@@ -1,0 +1,2549 @@
+{
+  "emitted": [],
+  "feed": [
+    {
+      "seq": 51,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann: fork ✅"
+    },
+    {
+      "seq": 52,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 57,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann guessed it! ✅"
+    },
+    {
+      "seq": 58,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 84,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob: sun ✅"
+    },
+    {
+      "seq": 85,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 90,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob guessed it! ✅"
+    },
+    {
+      "seq": 91,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 119,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann: puzzle ✅"
+    },
+    {
+      "seq": 120,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 125,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann guessed it! ✅"
+    },
+    {
+      "seq": 126,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 152,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob: helicopter ✅"
+    },
+    {
+      "seq": 153,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 158,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob guessed it! ✅"
+    },
+    {
+      "seq": 159,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 187,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann: ladybug ✅"
+    },
+    {
+      "seq": 188,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 193,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann guessed it! ✅"
+    },
+    {
+      "seq": 194,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 220,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob: river ✅"
+    },
+    {
+      "seq": 221,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 226,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob guessed it! ✅"
+    },
+    {
+      "seq": 227,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 238,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Game over — 6 turns played."
+    },
+    {
+      "seq": 239,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 276,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "No one guessed it this turn."
+    },
+    {
+      "seq": 277,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 278,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "The word was: boxing"
+    },
+    {
+      "seq": 279,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    }
+  ],
+  "mutations": [
+    {
+      "seq": 0,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineCap",
+      "value": "round"
+    },
+    {
+      "seq": 1,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineJoin",
+      "value": "round"
+    },
+    {
+      "seq": 2,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointerdown",
+      "value": null
+    },
+    {
+      "seq": 3,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointermove",
+      "value": null
+    },
+    {
+      "seq": 4,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointerup",
+      "value": null
+    },
+    {
+      "seq": 5,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointercancel",
+      "value": null
+    },
+    {
+      "seq": 6,
+      "el": "#guess-form",
+      "kind": "addEventListener",
+      "prop": "submit",
+      "value": null
+    },
+    {
+      "seq": 7,
+      "el": "#giveup-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 8,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 9,
+      "el": "#start-round-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 10,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 11,
+      "el": "#submit-drawing-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 12,
+      "el": "#next-round-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 13,
+      "el": ".hud-players",
+      "kind": "removeChild",
+      "prop": ".player-chip[data-slot=\"you\"]",
+      "value": null
+    },
+    {
+      "seq": 14,
+      "el": ".hud-players",
+      "kind": "removeChild",
+      "prop": ".player-chip[data-slot=\"opponent\"]",
+      "value": null
+    },
+    {
+      "seq": 15,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-chip"
+    },
+    {
+      "seq": 16,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "dataset.set",
+      "prop": "slot",
+      "value": "you"
+    },
+    {
+      "seq": 17,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "dataset.set",
+      "prop": "username",
+      "value": "bob"
+    },
+    {
+      "seq": 18,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-name"
+    },
+    {
+      "seq": 19,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob"
+    },
+    {
+      "seq": 20,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "appendChild",
+      "prop": ".player-name",
+      "value": null
+    },
+    {
+      "seq": 21,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-score"
+    },
+    {
+      "seq": 22,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 23,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "appendChild",
+      "prop": ".player-score",
+      "value": null
+    },
+    {
+      "seq": 24,
+      "el": ".hud-players",
+      "kind": "appendChild",
+      "prop": ".player-chip[data-slot=\"you\"]",
+      "value": null
+    },
+    {
+      "seq": 25,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-chip"
+    },
+    {
+      "seq": 26,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "dataset.set",
+      "prop": "slot",
+      "value": "opponent"
+    },
+    {
+      "seq": 27,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "dataset.set",
+      "prop": "username",
+      "value": "ann"
+    },
+    {
+      "seq": 28,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-name"
+    },
+    {
+      "seq": 29,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann"
+    },
+    {
+      "seq": 30,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "appendChild",
+      "prop": ".player-name",
+      "value": null
+    },
+    {
+      "seq": 31,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-score"
+    },
+    {
+      "seq": 32,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 33,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "appendChild",
+      "prop": ".player-score",
+      "value": null
+    },
+    {
+      "seq": 34,
+      "el": ".hud-players",
+      "kind": "appendChild",
+      "prop": ".player-chip[data-slot=\"opponent\"]",
+      "value": null
+    },
+    {
+      "seq": 35,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 36,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 37,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 1"
+    },
+    {
+      "seq": 38,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You draw!"
+    },
+    {
+      "seq": 39,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": true
+    },
+    {
+      "seq": 40,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 41,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 42,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 43,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Draw: fork"
+    },
+    {
+      "seq": 44,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 45,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 46,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 47,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 48,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 49,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9915966386554622"
+    },
+    {
+      "seq": 50,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 51,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann: fork ✅"
+    },
+    {
+      "seq": 52,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 53,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 54,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9831932773109243"
+    },
+    {
+      "seq": 55,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 56,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 57,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann guessed it! ✅"
+    },
+    {
+      "seq": 58,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 59,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "60"
+    },
+    {
+      "seq": 60,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 61,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 62,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 63,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round won — ann guessed it! +60 pts — Score: ann 60 – bob 0"
+    },
+    {
+      "seq": 64,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 65,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 66,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Next round"
+    },
+    {
+      "seq": 67,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 68,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 69,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 70,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 2"
+    },
+    {
+      "seq": 71,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You guess!"
+    },
+    {
+      "seq": 72,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 73,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 74,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 75,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 76,
+      "el": "#guess-input",
+      "kind": "focus",
+      "prop": null,
+      "value": null
+    },
+    {
+      "seq": 77,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 78,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 79,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 80,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 81,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "29s"
+    },
+    {
+      "seq": 82,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9913917774257971"
+    },
+    {
+      "seq": 83,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 84,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob: sun ✅"
+    },
+    {
+      "seq": 85,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 86,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "29s"
+    },
+    {
+      "seq": 87,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9827835548515942"
+    },
+    {
+      "seq": 88,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 89,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 90,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob guessed it! ✅"
+    },
+    {
+      "seq": 91,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 92,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "60"
+    },
+    {
+      "seq": 93,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "60"
+    },
+    {
+      "seq": 94,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 95,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 96,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 97,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round won — bob guessed it! +60 pts — Score: ann 60 – bob 60"
+    },
+    {
+      "seq": 98,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 99,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 100,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Next round"
+    },
+    {
+      "seq": 101,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 102,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 103,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 104,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 105,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 3"
+    },
+    {
+      "seq": 106,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You draw!"
+    },
+    {
+      "seq": 107,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": true
+    },
+    {
+      "seq": 108,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 109,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 110,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 111,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Draw: puzzle"
+    },
+    {
+      "seq": 112,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "32s"
+    },
+    {
+      "seq": 113,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 114,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 115,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 116,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "32s"
+    },
+    {
+      "seq": 117,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9920166054606419"
+    },
+    {
+      "seq": 118,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 119,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann: puzzle ✅"
+    },
+    {
+      "seq": 120,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 121,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "31s"
+    },
+    {
+      "seq": 122,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9840332109212837"
+    },
+    {
+      "seq": 123,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 124,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 125,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann guessed it! ✅"
+    },
+    {
+      "seq": 126,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 127,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "120"
+    },
+    {
+      "seq": 128,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "60"
+    },
+    {
+      "seq": 129,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 130,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 131,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round won — ann guessed it! +60 pts — Score: ann 120 – bob 60"
+    },
+    {
+      "seq": 132,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 133,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 134,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Next round"
+    },
+    {
+      "seq": 135,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 136,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 137,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 138,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 4"
+    },
+    {
+      "seq": 139,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You guess!"
+    },
+    {
+      "seq": 140,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 141,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 142,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 143,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 144,
+      "el": "#guess-input",
+      "kind": "focus",
+      "prop": null,
+      "value": null
+    },
+    {
+      "seq": 145,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "34s"
+    },
+    {
+      "seq": 146,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 147,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 148,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 149,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "34s"
+    },
+    {
+      "seq": 150,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9925568655472192"
+    },
+    {
+      "seq": 151,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 152,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob: helicopter ✅"
+    },
+    {
+      "seq": 153,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 154,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "34s"
+    },
+    {
+      "seq": 155,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9851137310944384"
+    },
+    {
+      "seq": 156,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 157,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 158,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob guessed it! ✅"
+    },
+    {
+      "seq": 159,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 160,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "120"
+    },
+    {
+      "seq": 161,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "120"
+    },
+    {
+      "seq": 162,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 163,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 164,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 165,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round won — bob guessed it! +60 pts — Score: ann 120 – bob 120"
+    },
+    {
+      "seq": 166,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 167,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 168,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Next round"
+    },
+    {
+      "seq": 169,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 170,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 171,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 172,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 173,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 5"
+    },
+    {
+      "seq": 174,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You draw!"
+    },
+    {
+      "seq": 175,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": true
+    },
+    {
+      "seq": 176,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 177,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 178,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 179,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Draw: ladybug"
+    },
+    {
+      "seq": 180,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "36s"
+    },
+    {
+      "seq": 181,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 182,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 183,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 184,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "36s"
+    },
+    {
+      "seq": 185,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9930276662204373"
+    },
+    {
+      "seq": 186,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 187,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann: ladybug ✅"
+    },
+    {
+      "seq": 188,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 189,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "36s"
+    },
+    {
+      "seq": 190,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9860553324408746"
+    },
+    {
+      "seq": 191,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 192,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 193,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann guessed it! ✅"
+    },
+    {
+      "seq": 194,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 195,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "180"
+    },
+    {
+      "seq": 196,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "120"
+    },
+    {
+      "seq": 197,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": true
+    },
+    {
+      "seq": 198,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 199,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round won — ann guessed it! +60 pts — Score: ann 180 – bob 120"
+    },
+    {
+      "seq": 200,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 201,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 202,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Next round"
+    },
+    {
+      "seq": 203,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 204,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "classList.toggle",
+      "prop": "winner",
+      "value": false
+    },
+    {
+      "seq": 205,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 206,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 6"
+    },
+    {
+      "seq": 207,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You guess!"
+    },
+    {
+      "seq": 208,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 209,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 210,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 211,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 212,
+      "el": "#guess-input",
+      "kind": "focus",
+      "prop": null,
+      "value": null
+    },
+    {
+      "seq": 213,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "39s"
+    },
+    {
+      "seq": 214,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 215,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 216,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 217,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "38s"
+    },
+    {
+      "seq": 218,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9934429669263252"
+    },
+    {
+      "seq": 219,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 220,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob: river ✅"
+    },
+    {
+      "seq": 221,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 222,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "38s"
+    },
+    {
+      "seq": 223,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9868859338526503"
+    },
+    {
+      "seq": 224,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 225,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 226,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob guessed it! ✅"
+    },
+    {
+      "seq": 227,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 228,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "180"
+    },
+    {
+      "seq": 229,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "180"
+    },
+    {
+      "seq": 230,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 231,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Game over — it's a tie: 180 – 180!"
+    },
+    {
+      "seq": 232,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 233,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 234,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 235,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 236,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 237,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 238,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Game over — 6 turns played."
+    },
+    {
+      "seq": 239,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 240,
+      "el": ".hud-players",
+      "kind": "removeChild",
+      "prop": ".player-chip[data-slot=\"you\"]",
+      "value": null
+    },
+    {
+      "seq": 241,
+      "el": ".hud-players",
+      "kind": "removeChild",
+      "prop": ".player-chip[data-slot=\"opponent\"]",
+      "value": null
+    },
+    {
+      "seq": 242,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-chip"
+    },
+    {
+      "seq": 243,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "dataset.set",
+      "prop": "slot",
+      "value": "you"
+    },
+    {
+      "seq": 244,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "dataset.set",
+      "prop": "username",
+      "value": "bob"
+    },
+    {
+      "seq": 245,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-name"
+    },
+    {
+      "seq": 246,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "bob"
+    },
+    {
+      "seq": 247,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "appendChild",
+      "prop": ".player-name",
+      "value": null
+    },
+    {
+      "seq": 248,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-score"
+    },
+    {
+      "seq": 249,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 250,
+      "el": ".player-chip[data-slot=\"you\"]",
+      "kind": "appendChild",
+      "prop": ".player-score",
+      "value": null
+    },
+    {
+      "seq": 251,
+      "el": ".hud-players",
+      "kind": "appendChild",
+      "prop": ".player-chip[data-slot=\"you\"]",
+      "value": null
+    },
+    {
+      "seq": 252,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-chip"
+    },
+    {
+      "seq": 253,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "dataset.set",
+      "prop": "slot",
+      "value": "opponent"
+    },
+    {
+      "seq": 254,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "dataset.set",
+      "prop": "username",
+      "value": "ann"
+    },
+    {
+      "seq": 255,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-name"
+    },
+    {
+      "seq": 256,
+      "el": ".player-name",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "ann"
+    },
+    {
+      "seq": 257,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "appendChild",
+      "prop": ".player-name",
+      "value": null
+    },
+    {
+      "seq": 258,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "className",
+      "value": "player-score"
+    },
+    {
+      "seq": 259,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 260,
+      "el": ".player-chip[data-slot=\"opponent\"]",
+      "kind": "appendChild",
+      "prop": ".player-score",
+      "value": null
+    },
+    {
+      "seq": 261,
+      "el": ".hud-players",
+      "kind": "appendChild",
+      "prop": ".player-chip[data-slot=\"opponent\"]",
+      "value": null
+    },
+    {
+      "seq": 262,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 263,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 264,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 1"
+    },
+    {
+      "seq": 265,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You guess!"
+    },
+    {
+      "seq": 266,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 267,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 268,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 269,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 270,
+      "el": "#guess-input",
+      "kind": "focus",
+      "prop": null,
+      "value": null
+    },
+    {
+      "seq": 271,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "∞"
+    },
+    {
+      "seq": 272,
+      "el": "#timer",
+      "kind": "style.removeProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9868859338526503"
+    },
+    {
+      "seq": 273,
+      "el": "#timer",
+      "kind": "removeAttribute",
+      "prop": "data-state",
+      "value": null
+    },
+    {
+      "seq": 274,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 275,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 276,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "No one guessed it this turn."
+    },
+    {
+      "seq": 277,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 278,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "The word was: boxing"
+    },
+    {
+      "seq": 279,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 280,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 281,
+      "el": ".player-score",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "0"
+    },
+    {
+      "seq": 282,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 283,
+      "el": "#round-banner-text",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round lost — the word was: boxing — Score: ann 0 – bob 0"
+    },
+    {
+      "seq": 284,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 285,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 286,
+      "el": "#next-round-btn",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Next round"
+    },
+    {
+      "seq": 287,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 288,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 289,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 2"
+    },
+    {
+      "seq": 290,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You draw!"
+    },
+    {
+      "seq": 291,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": true
+    },
+    {
+      "seq": 292,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 293,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 294,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 295,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Draw: hand"
+    },
+    {
+      "seq": 296,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "∞"
+    },
+    {
+      "seq": 297,
+      "el": "#timer",
+      "kind": "style.removeProperty",
+      "prop": "--timer-fraction",
+      "value": ""
+    },
+    {
+      "seq": 298,
+      "el": "#timer",
+      "kind": "removeAttribute",
+      "prop": "data-state",
+      "value": null
+    },
+    {
+      "seq": 299,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    }
+  ],
+  "focus": [
+    {
+      "seq": 76,
+      "el": "#guess-input"
+    },
+    {
+      "seq": 144,
+      "el": "#guess-input"
+    },
+    {
+      "seq": 212,
+      "el": "#guess-input"
+    },
+    {
+      "seq": 270,
+      "el": "#guess-input"
+    }
+  ],
+  "ctx": [
+    {
+      "seq": 0,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineCap",
+      "value": "round"
+    },
+    {
+      "seq": 1,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineJoin",
+      "value": "round"
+    },
+    {
+      "seq": 36,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 69,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 104,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 137,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 172,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 205,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 263,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 288,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "ticks": [
+    {
+      "at": 1798338626866,
+      "id": 1,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338627116,
+      "id": 1,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338627616,
+      "id": 2,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338627866,
+      "id": 2,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338628366,
+      "id": 3,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338628616,
+      "id": 3,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338629116,
+      "id": 4,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338629366,
+      "id": 4,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338629866,
+      "id": 5,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338630116,
+      "id": 5,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338630616,
+      "id": 6,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798338630866,
+      "id": 6,
+      "repeat": "interval"
+    }
+  ]
+}

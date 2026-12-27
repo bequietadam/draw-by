@@ -1,0 +1,1858 @@
+{
+  "emitted": [],
+  "feed": [
+    {
+      "seq": 15,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Your turn — watch and guess."
+    },
+    {
+      "seq": 16,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 107,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round started — guess!"
+    },
+    {
+      "seq": 108,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 116,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "SmokeA: candy ✅"
+    },
+    {
+      "seq": 117,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 121,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round over — SmokeA guessed it! The word was candy"
+    },
+    {
+      "seq": 122,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    }
+  ],
+  "mutations": [
+    {
+      "seq": 0,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineCap",
+      "value": "round"
+    },
+    {
+      "seq": 1,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineJoin",
+      "value": "round"
+    },
+    {
+      "seq": 2,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointerdown",
+      "value": null
+    },
+    {
+      "seq": 3,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointermove",
+      "value": null
+    },
+    {
+      "seq": 4,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointerup",
+      "value": null
+    },
+    {
+      "seq": 5,
+      "el": "#canvas",
+      "kind": "addEventListener",
+      "prop": "pointercancel",
+      "value": null
+    },
+    {
+      "seq": 6,
+      "el": "#guess-form",
+      "kind": "addEventListener",
+      "prop": "submit",
+      "value": null
+    },
+    {
+      "seq": 7,
+      "el": "#giveup-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 8,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 9,
+      "el": "#start-round-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 10,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 11,
+      "el": "#submit-drawing-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 12,
+      "el": "#next-round-btn",
+      "kind": "addEventListener",
+      "prop": "click",
+      "value": null
+    },
+    {
+      "seq": 13,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 1"
+    },
+    {
+      "seq": 14,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You guess!"
+    },
+    {
+      "seq": 15,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Your turn — watch and guess."
+    },
+    {
+      "seq": 16,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 17,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "∞"
+    },
+    {
+      "seq": 18,
+      "el": "#timer",
+      "kind": "style.removeProperty",
+      "prop": "--timer-fraction",
+      "value": ""
+    },
+    {
+      "seq": 19,
+      "el": "#timer",
+      "kind": "removeAttribute",
+      "prop": "data-state",
+      "value": null
+    },
+    {
+      "seq": 20,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 21,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 22,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": true
+    },
+    {
+      "seq": 23,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 24,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 1"
+    },
+    {
+      "seq": 25,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 26,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 27,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 28,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 29,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.2,
+        0.5
+      ]
+    },
+    {
+      "seq": 30,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.21000000000000002,
+        0.5
+      ]
+    },
+    {
+      "seq": 31,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 32,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 33,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 34,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 35,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.2,
+        0.5
+      ]
+    },
+    {
+      "seq": 36,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.3,
+        0.735
+      ]
+    },
+    {
+      "seq": 37,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 38,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 39,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 40,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 41,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.3,
+        0.735
+      ]
+    },
+    {
+      "seq": 42,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.4,
+        0.792
+      ]
+    },
+    {
+      "seq": 43,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 44,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 45,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 46,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 47,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.4,
+        0.792
+      ]
+    },
+    {
+      "seq": 48,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.5,
+        0.628
+      ]
+    },
+    {
+      "seq": 49,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 50,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 51,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 52,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 53,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.5,
+        0.628
+      ]
+    },
+    {
+      "seq": 54,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.6,
+        0.367
+      ]
+    },
+    {
+      "seq": 55,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 56,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 57,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 58,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 59,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.6,
+        0.367
+      ]
+    },
+    {
+      "seq": 60,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.7,
+        0.207
+      ]
+    },
+    {
+      "seq": 61,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 62,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 63,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 64,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 65,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.7,
+        0.207
+      ]
+    },
+    {
+      "seq": 66,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.8,
+        0.268
+      ]
+    },
+    {
+      "seq": 67,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 68,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 69,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 70,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 71,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.8,
+        0.268
+      ]
+    },
+    {
+      "seq": 72,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.2,
+        0.505
+      ]
+    },
+    {
+      "seq": 73,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 74,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 75,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 76,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 77,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.2,
+        0.505
+      ]
+    },
+    {
+      "seq": 78,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.3,
+        0.738
+      ]
+    },
+    {
+      "seq": 79,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 80,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 81,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 82,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 83,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.3,
+        0.738
+      ]
+    },
+    {
+      "seq": 84,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.4,
+        0.791
+      ]
+    },
+    {
+      "seq": 85,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 86,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 87,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 88,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 89,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.4,
+        0.791
+      ]
+    },
+    {
+      "seq": 90,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.5,
+        0.624
+      ]
+    },
+    {
+      "seq": 91,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 92,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 93,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 94,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 95,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.5,
+        0.624
+      ]
+    },
+    {
+      "seq": 96,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.6,
+        0.363
+      ]
+    },
+    {
+      "seq": 97,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 98,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 99,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 100,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 101,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.6,
+        0.363
+      ]
+    },
+    {
+      "seq": 102,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.7,
+        0.206
+      ]
+    },
+    {
+      "seq": 103,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 104,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 105,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 106,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 107,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round started — guess!"
+    },
+    {
+      "seq": 108,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 109,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 110,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 111,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": false
+    },
+    {
+      "seq": 112,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 113,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 114,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9915966386554622"
+    },
+    {
+      "seq": 115,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 116,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "SmokeA: candy ✅"
+    },
+    {
+      "seq": 117,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 118,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 119,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9831932773109243"
+    },
+    {
+      "seq": 120,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 121,
+      "el": "<p>",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round over — SmokeA guessed it! The word was candy"
+    },
+    {
+      "seq": 122,
+      "el": "#feed",
+      "kind": "appendChild",
+      "prop": "<p>",
+      "value": null
+    },
+    {
+      "seq": 123,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "29s"
+    },
+    {
+      "seq": 124,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.9747899159663865"
+    },
+    {
+      "seq": 125,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 126,
+      "el": "#round-banner",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 127,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 128,
+      "el": "#round",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Round 2"
+    },
+    {
+      "seq": 129,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "You draw!"
+    },
+    {
+      "seq": 130,
+      "el": "#guess-input",
+      "kind": "set",
+      "prop": "disabled",
+      "value": true
+    },
+    {
+      "seq": 131,
+      "el": "#guess-form",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 132,
+      "el": "#start-round-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 133,
+      "el": "#submit-drawing-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": false
+    },
+    {
+      "seq": 134,
+      "el": "#role-badge",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "Draw: sandwich"
+    },
+    {
+      "seq": 135,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "30s"
+    },
+    {
+      "seq": 136,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "1"
+    },
+    {
+      "seq": 137,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 138,
+      "el": "#giveup-btn",
+      "kind": "set",
+      "prop": "hidden",
+      "value": true
+    },
+    {
+      "seq": 139,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "29s"
+    },
+    {
+      "seq": 140,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.991379607599738"
+    },
+    {
+      "seq": 141,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    },
+    {
+      "seq": 142,
+      "el": "#timer",
+      "kind": "set",
+      "prop": "textContent",
+      "value": "24s"
+    },
+    {
+      "seq": 143,
+      "el": "#timer",
+      "kind": "style.setProperty",
+      "prop": "--timer-fraction",
+      "value": "0.8189717595944968"
+    },
+    {
+      "seq": 144,
+      "el": "#timer",
+      "kind": "dataset.set",
+      "prop": "state",
+      "value": "ok"
+    }
+  ],
+  "focus": [],
+  "ctx": [
+    {
+      "seq": 0,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineCap",
+      "value": "round"
+    },
+    {
+      "seq": 1,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineJoin",
+      "value": "round"
+    },
+    {
+      "seq": 25,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seq": 26,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 27,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 28,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 29,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.2,
+        0.5
+      ]
+    },
+    {
+      "seq": 30,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.21000000000000002,
+        0.5
+      ]
+    },
+    {
+      "seq": 31,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 32,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 33,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 34,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 35,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.2,
+        0.5
+      ]
+    },
+    {
+      "seq": 36,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.3,
+        0.735
+      ]
+    },
+    {
+      "seq": 37,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 38,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 39,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 40,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 41,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.3,
+        0.735
+      ]
+    },
+    {
+      "seq": 42,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.4,
+        0.792
+      ]
+    },
+    {
+      "seq": 43,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 44,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 45,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 46,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 47,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.4,
+        0.792
+      ]
+    },
+    {
+      "seq": 48,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.5,
+        0.628
+      ]
+    },
+    {
+      "seq": 49,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 50,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 51,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 52,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 53,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.5,
+        0.628
+      ]
+    },
+    {
+      "seq": 54,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.6,
+        0.367
+      ]
+    },
+    {
+      "seq": 55,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 56,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 57,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 58,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 59,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.6,
+        0.367
+      ]
+    },
+    {
+      "seq": 60,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.7,
+        0.207
+      ]
+    },
+    {
+      "seq": 61,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 62,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 63,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 64,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 65,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.7,
+        0.207
+      ]
+    },
+    {
+      "seq": 66,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.8,
+        0.268
+      ]
+    },
+    {
+      "seq": 67,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 68,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 69,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 70,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 71,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.8,
+        0.268
+      ]
+    },
+    {
+      "seq": 72,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.2,
+        0.505
+      ]
+    },
+    {
+      "seq": 73,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 74,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 75,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 76,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 77,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.2,
+        0.505
+      ]
+    },
+    {
+      "seq": 78,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.3,
+        0.738
+      ]
+    },
+    {
+      "seq": 79,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 80,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 81,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 82,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 83,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.3,
+        0.738
+      ]
+    },
+    {
+      "seq": 84,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.4,
+        0.791
+      ]
+    },
+    {
+      "seq": 85,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 86,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 87,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 88,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 89,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.4,
+        0.791
+      ]
+    },
+    {
+      "seq": 90,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.5,
+        0.624
+      ]
+    },
+    {
+      "seq": 91,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 92,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 93,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 94,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 95,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.5,
+        0.624
+      ]
+    },
+    {
+      "seq": 96,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.6,
+        0.363
+      ]
+    },
+    {
+      "seq": 97,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 98,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "strokeStyle",
+      "value": "#123456"
+    },
+    {
+      "seq": 99,
+      "el": "#canvas",
+      "kind": "ctx.set",
+      "prop": "lineWidth",
+      "value": 3
+    },
+    {
+      "seq": 100,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "beginPath",
+      "value": []
+    },
+    {
+      "seq": 101,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "moveTo",
+      "value": [
+        0.6,
+        0.363
+      ]
+    },
+    {
+      "seq": 102,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "lineTo",
+      "value": [
+        0.7,
+        0.206
+      ]
+    },
+    {
+      "seq": 103,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "stroke",
+      "value": []
+    },
+    {
+      "seq": 127,
+      "el": "#canvas",
+      "kind": "ctx.call",
+      "prop": "clearRect",
+      "value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "ticks": [
+    {
+      "at": 1798340242473,
+      "id": 1,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798340242723,
+      "id": 1,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798340242973,
+      "id": 1,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798340243223,
+      "id": 2,
+      "repeat": "interval"
+    },
+    {
+      "at": 1798340248223,
+      "id": 2,
+      "repeat": "interval"
+    }
+  ]
+}
