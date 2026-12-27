@@ -1,0 +1,189 @@
+[
+  {
+    "name": "room:snapshot",
+    "payload": {
+      "mode": "async",
+      "code": "VG851",
+      "phase": "guessing",
+      "role": "guesser",
+      "round": 1,
+      "turns": 6,
+      "wordLength": 5,
+      "score": [
+        0,
+        0
+      ],
+      "deadline": null,
+      "segments": [
+        {
+          "x": 0.2,
+          "y": 0.5,
+          "last": null,
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.3,
+          "y": 0.735,
+          "last": {
+            "x": 0.2,
+            "y": 0.5
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.4,
+          "y": 0.792,
+          "last": {
+            "x": 0.3,
+            "y": 0.735
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.5,
+          "y": 0.628,
+          "last": {
+            "x": 0.4,
+            "y": 0.792
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.6,
+          "y": 0.367,
+          "last": {
+            "x": 0.5,
+            "y": 0.628
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.7,
+          "y": 0.207,
+          "last": {
+            "x": 0.6,
+            "y": 0.367
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.8,
+          "y": 0.268,
+          "last": {
+            "x": 0.7,
+            "y": 0.207
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.2,
+          "y": 0.505,
+          "last": {
+            "x": 0.8,
+            "y": 0.268
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.3,
+          "y": 0.738,
+          "last": {
+            "x": 0.2,
+            "y": 0.505
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.4,
+          "y": 0.791,
+          "last": {
+            "x": 0.3,
+            "y": 0.738
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.5,
+          "y": 0.624,
+          "last": {
+            "x": 0.4,
+            "y": 0.791
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.6,
+          "y": 0.363,
+          "last": {
+            "x": 0.5,
+            "y": 0.624
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.7,
+          "y": 0.206,
+          "last": {
+            "x": 0.6,
+            "y": 0.363
+          },
+          "color": "#123456",
+          "size": 3
+        }
+      ],
+      "opponentOnline": true
+    }
+  },
+  {
+    "name": "room:updated",
+    "payload": {
+      "round": 1,
+      "wordLength": 5,
+      "score": [
+        0,
+        0
+      ],
+      "endsAt": 1798340271973,
+      "guessStarted": true
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "SmokeA",
+      "text": "candy",
+      "correct": true
+    }
+  },
+  {
+    "name": "round:end",
+    "payload": {
+      "reason": "correct",
+      "word": "candy",
+      "guesserUsername": "SmokeA"
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "round": 2,
+      "turns": 6,
+      "wordLength": 8,
+      "endsAt": 1798340271974,
+      "role": "drawer",
+      "word": "sandwich"
+    }
+  }
+]

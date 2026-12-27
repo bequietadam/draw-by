@@ -94,9 +94,25 @@
 // EVERY exit path + process.on('exit'), port probe before every spawn, port-free
 // wait between runs. The script never hangs and never leaves an orphan server.
 //
+// DUMP_FIXTURES=1 additionally writes ONE fixture PER RUN to
+// scripts/fixtures/ (doc 04 §5.2; PLAN react-port step 2) — {name, payload}
+// arrival-order arrays, one per async scenario:
+//   async-seal-reconnect.json (run 1 — the RECONNECTED guesser's log: seal
+//     proof snapshot → startRound ack → correct-guess echo → seat swap),
+//   async-timeout.json (run 2 — the ONLINE drawer's log: timeout sweep
+//     resolution + the round:end {reason:timeout} ordering),
+//   async-autoseal.json (run 3 — the ONLINE guesser's log: drawing-phase
+//     auto-seal → startRound ack → round:end {reason:correct} → seat swap).
+// The bot logs are append-only (waitFor marks entries consumed, never
+// splices — same design as smoke.mjs's record() `all` mirror). Captured
+// ONCE, committed, never regenerated mid-port (PLAN rules); the coverage
+// checks at each dump site are additive and DUMP-only — the plain run's
+// assertions are unchanged with or without the flag.
+//
 // Usage: node scripts/smoke-async.js
 
 import { spawn } from 'node:child_process'
+import { mkdir, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -334,6 +350,24 @@ async function drawStrokes(bot, count) {
     last = { x, y }
     await sleep(STROKE_SPACING_MS)
   }
+}
+
+// DUMP_FIXTURES=1 (PLAN react-port step 2, doc 04 §5.2): write one bot's
+// ordered server→client log as a scenario fixture — a {name, payload} array.
+// bot.log is ALREADY the append-only ordered mirror (the smoke.mjs record()
+// `all` pattern: entries are pushed as they arrive and never spliced; the
+// `consumed` flag is wait-matching bookkeeping only), so it is the fixture
+// source directly. The dump is env-gated and the coverage checks at each call
+// site are additive + DUMP-only — a plain run's assertions are untouched.
+// Captured ONCE, committed, never regenerated mid-port (PLAN rules). Returns
+// the written entries so each call site can assert scenario coverage.
+async function dumpFixture(bot, filename) {
+  const dir = path.join(ROOT, 'scripts', 'fixtures')
+  await mkdir(dir, { recursive: true })
+  const entries = bot.log.map((e) => ({ name: e.event, payload: e.payload }))
+  await writeFile(path.join(dir, filename), `${JSON.stringify(entries, null, 2)}\n`)
+  console.log(`fixture: wrote scripts/fixtures/${filename} (${entries.length} events, bot ${bot.name})`)
+  return entries
 }
 
 // Identify + timer preference + profile for both bots, EXPLICIT-async quick-match
@@ -606,6 +640,31 @@ async function runGuessRound(io) {
     `segments=${snap2.segments?.length}`
   )
 
+  // DUMP_FIXTURES=1 (doc 04 §5.2): async-seal-reconnect fixture. Source =
+  // the RECONNECTED guesser (G2): its ordered log carries the seal's effect
+  // (room:snapshot — sealed guessing state), the startRound ack (room:updated
+  // guessStarted=true), the correct-guess echo, and the SEAT SWAP (turn:start
+  // round 2 — G2 is the new drawer WITH the word).
+  if (process.env.DUMP_FIXTURES === '1') {
+    const entries = await dumpFixture(G2, 'async-seal-reconnect.json')
+    check(
+      'fixture async-seal-reconnect: reconnect snapshot present (room:snapshot, sealed guessing)',
+      entries.some((e) => e.name === 'room:snapshot' && e.payload?.phase === 'guessing' && e.payload?.deadline === null)
+    )
+    check(
+      'fixture async-seal-reconnect: startRound ack present (room:updated guessStarted=true)',
+      entries.some((e) => e.name === 'room:updated' && e.payload?.guessStarted === true)
+    )
+    check(
+      'fixture async-seal-reconnect: correct-guess echo present (game:guess correct)',
+      entries.some((e) => e.name === 'game:guess' && e.payload?.correct === true)
+    )
+    check(
+      'fixture async-seal-reconnect: seat swap present (turn:start round 2, role=drawer WITH word)',
+      entries.some((e) => e.name === 'turn:start' && e.payload?.round === 2 && e.payload?.role === 'drawer' && typeof e.payload?.word === 'string')
+    )
+  }
+
   const failed = results.filter((r) => !r.ok)
   if (failed.length) {
     failNow(`run 1 FAILED (${failed.length}/${results.length} assertions): ${failed.map((f) => f.label).join(' | ')}`)
@@ -761,6 +820,31 @@ async function runTimeoutRound(io) {
     typeof snap2.word === 'string',
     `word type=${typeof snap2.word}`
   )
+
+  // DUMP_FIXTURES=1 (doc 04 §5.2): async-timeout fixture. Source = the ONLINE
+  // drawer (drawerBot) — the only client present when the guess deadline
+  // expires, so its arrival-ordered log carries the TIMEOUT SWEEP resolution
+  // notify (turn:start round 2 / game:end) and the round:end {reason:timeout}
+  // note BEFORE it (the step 15f ordering proof lives on this socket).
+  if (process.env.DUMP_FIXTURES === '1') {
+    const entries = await dumpFixture(drawerBot, 'async-timeout.json')
+    const resolution = (e) => e.name === 'game:end' || (e.name === 'turn:start' && e.payload?.round === 2)
+    const reIdx = entries.findIndex((e) => e.name === 'round:end' && e.payload?.reason === 'timeout')
+    const resIdx = entries.findIndex(resolution)
+    check(
+      'fixture async-timeout: round-end timeout note present (reason=timeout, word)',
+      reIdx >= 0 && entries[reIdx].payload?.word === String(word)
+    )
+    check(
+      'fixture async-timeout: sweep resolution notify present (turn:start round 2 or game:end)',
+      resIdx >= 0
+    )
+    check(
+      'fixture async-timeout: round:end arrives BEFORE the resolution notify (arrival order)',
+      reIdx >= 0 && resIdx > reIdx,
+      `roundEnd@${reIdx} resolution@${resIdx}`
+    )
+  }
 
   const failed = results.filter((r) => !r.ok)
   if (failed.length) {
@@ -930,6 +1014,32 @@ async function runAutoSealRound(io) {
     roundEndBeforeNextTurn(drawerBot),
     drawerBot.log.map((e) => e.event).join(',')
   )
+
+  // DUMP_FIXTURES=1 (doc 04 §5.2): async-autoseal fixture. Source = the ONLINE
+  // guesser (guesserBot) — the only client notified of the DRAWING-phase
+  // auto-seal (the drawer gets no room:updated). Its ordered log carries the
+  // auto-seal (room:updated phase=guessing, guessStarted=false, segments>=1),
+  // the startRound ack, the round:end {reason:correct} note, and the seat
+  // swap (turn:start round 2).
+  if (process.env.DUMP_FIXTURES === '1') {
+    const entries = await dumpFixture(guesserBot, 'async-autoseal.json')
+    check(
+      'fixture async-autoseal: drawing-phase auto-seal present (room:updated guessing, guessStarted=false, segments>=1)',
+      entries.some((e) => e.name === 'room:updated' && e.payload?.phase === 'guessing' && e.payload?.guessStarted === false && Array.isArray(e.payload?.segments) && e.payload.segments.length >= 1)
+    )
+    check(
+      'fixture async-autoseal: startRound ack present (room:updated guessStarted=true)',
+      entries.some((e) => e.name === 'room:updated' && e.payload?.guessStarted === true)
+    )
+    check(
+      'fixture async-autoseal: round-end correct note present (reason=correct, word)',
+      entries.some((e) => e.name === 'round:end' && e.payload?.reason === 'correct' && e.payload?.word === String(word))
+    )
+    check(
+      'fixture async-autoseal: seat swap present (turn:start round 2, role=drawer)',
+      entries.some((e) => e.name === 'turn:start' && e.payload?.round === 2 && e.payload?.role === 'drawer')
+    )
+  }
 
   const failed = results.filter((r) => !r.ok)
   if (failed.length) {
