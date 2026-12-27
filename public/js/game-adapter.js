@@ -162,6 +162,107 @@ export function initGame(net, { onGameEnd } = {}) {
   core.subscribe(applySnapshot);
   applySnapshot(core.getState()); // initial call — replicates game.js:239/275
 
+  // === step 12b: view-owned mechanics (pointer / click / countdown / guess) ===
+
+  // --- coordinate mapping: CSS-scaled canvas → 800×600 space (game.js:95–101;
+  //     NOT moved by 12a's canvas block — added here, verbatim) --------------
+  function toCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.round(((e.clientX - rect.left) / rect.width) * CANVAS_W),
+      y: Math.round(((e.clientY - rect.top) / rect.height) * CANVAS_H),
+    };
+  }
+
+  const colorPicker = $('color-picker'); // currentBrush inputs (game.js:103–108)
+  const sizePicker = $('size-picker');
+
+  function currentBrush() {
+    return {
+      color: colorPicker?.value ?? '#111111',
+      size: Number(sizePicker?.value ?? 6),
+    };
+  }
+
+  // --- outbound drawing (game.js:111–136 bodies, rewired to core actions; the
+  //     old role/drawing/lastPoint guards + stroke state are core-owned —
+  //     beginStroke/moveStroke/endStroke guard internally, view forwards only)
+  canvas?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    const { x, y } = toCanvasCoords(e);
+    const { color, size } = currentBrush();
+    core.beginStroke({ x, y, color, size });
+  });
+
+  canvas?.addEventListener('pointermove', (e) => {
+    e.preventDefault();
+    const { x, y } = toCanvasCoords(e);
+    const { color, size } = currentBrush();
+    core.moveStroke({ x, y, color, size });
+  });
+
+  const endStrokeHandler = () => core.endStroke();
+  canvas?.addEventListener('pointerup', endStrokeHandler);
+  canvas?.addEventListener('pointercancel', endStrokeHandler);
+
+  // --- click handlers (game.js:215–219, 247–252, 282–294, 363–367 event
+  //     types/wiring; guards + optimistic side effects live in the core
+  //     actions — steps 9–10 verified; the dead JS-created-button fallbacks
+  //     (game.js:229–238, 265–274) stay DROPPED) -----------------------------
+  startRoundBtn?.addEventListener('click', () => core.startRound());
+  submitBtn?.addEventListener('click', () => core.submitDrawing());
+  giveupBtn?.addEventListener('click', () => core.giveUp());
+  nextRoundBtn?.addEventListener('click', () => core.voteNextRound());
+
+  // --- countdown (game.js:184–206 lifecycle; deadline read from CORE state —
+  //     s.deadline.endsAt/startedAt per the 12a binding correction; the tick
+  //     expression is the same as applySnapshot §j) --------------------------
+  let countdown = null; // game.js:78 — setInterval handle for the current turn
+
+  function stopCountdown() {
+    if (countdown) {
+      clearInterval(countdown);
+      countdown = null;
+    }
+  }
+
+  function startCountdown() {
+    stopCountdown(); // replace any prior interval — old lifecycle (game.js:192)
+    const tick = () => {
+      const s = core.getState();
+      const endsAt =
+        s.deadline && typeof s.deadline.endsAt === 'number' ? s.deadline.endsAt : null;
+      if (endsAt === null) {
+        setTimer(null); // no deadline — mirrors applySnapshot §j's null branch
+        return;
+      }
+      const startedAt =
+        s.deadline && typeof s.deadline.startedAt === 'number' ? s.deadline.startedAt : Date.now();
+      const remainingMs = endsAt - Date.now();
+      const remaining = Math.max(0, remainingMs / 1000);
+      if (timerEl) timerEl.textContent = `${Math.ceil(remaining)}s`;
+      const durationMs = Math.max(1, endsAt - startedAt);
+      setTimer(remainingMs / durationMs);
+      // NOTE: the old tick cleared the interval at expiry (game.js:202); this
+      // interval is PERSISTENT — the deadline is core data and the 12a net.on
+      // LOCK forbids the event hook that would restart it. A null deadline
+      // stops the text writes above instead (setTimer(null)).
+    };
+    tick();
+    countdown = setInterval(tick, 250);
+  }
+  startCountdown(); // started once at init; the core deadline drives everything
+
+  // --- guess input (game.js:170–181 body minus the guards — the core guards
+  //     them; the input clear is view-owned per the plan) --------------------
+  guessForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = (guessInput?.value ?? '').trim().toLowerCase();
+    core.sendGuess(text);
+    guessInput.value = '';
+  });
+
   return {
     get role() { return core.getState().role; },
     get word() { return core.getState().word; },
