@@ -59,12 +59,35 @@
 // socket.io-client bots with onAny log + consuming waitFor, profile:set
 // before pairing, ROUND_ADVANCE_MS env knob, role-adaptive seats.
 //
+// DUMP_FIXTURES=1 additionally writes ONE fixture PER RUN to
+// scripts/fixtures/ (doc 04 §5.2; PLAN react-port step 3) — {name, payload}
+// arrival-order arrays, one per scenario doc 04 §5.2 cites for this script:
+//   modes-room-codes.json (RUN 1 — bot A's log, the room CREATOR: the only
+//     socket carrying room:created {code} (the code's origin) plus paired +
+//     turn:start; the 'not-found'/'full' room:error probes (bots C/D) and the
+//     rejoin room:snapshot land on separate sockets BY PROTOCOL DESIGN —
+//     errors go only to the failing joiner, the snapshot only to the
+//     reconnecting identity — so they cannot merge into a one-client fixture;
+//     their behavior stays asserted by the unchanged checks above),
+//   modes-pause-resume.json (RUN 2 — the seat-adaptive drawerBot's log, the
+//     REMAINING player: room:paused on every disconnect (both variants), the
+//     game:resumed copies, the live game:stroke relay, the correct-guess
+//     resolution, and the game:leave destroy trigger (a) it executes; the
+//     both-gone destroy branch (b) is SILENT — its proof is the fresh bots'
+//     room:error 'not-found' on the E/H sockets, not a drawer-side event).
+// The bot logs are append-only (waitFor marks entries consumed, never
+// splices — same design as smoke.mjs's record() `all` mirror). Captured
+// ONCE, committed, never regenerated mid-port (PLAN rules); the coverage
+// checks at each dump site are additive and DUMP-only — the plain run's
+// assertions are unchanged with or without the flag.
+//
 // Prints MODES-OK only when ALL assertions pass (BOTH runs); exit 0 on
 // success, non-zero + reason on failure.
 //
 // Usage: node scripts/smoke-modes.js
 
 import { spawn } from 'node:child_process'
+import { mkdir, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -308,6 +331,25 @@ async function drawStrokes(bot, count) {
   }
 }
 
+// DUMP_FIXTURES=1 (PLAN react-port step 3, doc 04 §5.2): write one bot's
+// ordered server→client log as a scenario fixture — a {name, payload} array.
+// bot.log is ALREADY the append-only ordered mirror (the smoke.mjs record()
+// `all` pattern: entries are pushed as they arrive and never spliced; the
+// `consumed` flag is waitFor bookkeeping only), so it is the fixture source
+// directly — even for a socket the scenario has closed (the log array
+// outlives the socket). The dump is env-gated and the coverage checks at
+// each call site are additive + DUMP-only — a plain run's assertions are
+// untouched. Captured ONCE, committed, never regenerated mid-port (PLAN
+// rules). Returns the written entries so each call site can assert coverage.
+async function dumpFixture(bot, filename) {
+  const dir = path.join(ROOT, 'scripts', 'fixtures')
+  await mkdir(dir, { recursive: true })
+  const entries = bot.log.map((e) => ({ name: e.event, payload: e.payload }))
+  await writeFile(path.join(dir, filename), `${JSON.stringify(entries, null, 2)}\n`)
+  console.log(`fixture: wrote scripts/fixtures/${filename} (${entries.length} events, bot ${bot.name})`)
+  return entries
+}
+
 // ---- RUN 1 — mode flows (step 13; assertions unchanged) ----
 async function run1(io) {
   console.log('\n=== RUN 1 — mode flows: async room by code + rejoin + room:error ===')
@@ -492,6 +534,33 @@ async function run1(io) {
     'hygiene: no stray room:error on the main-flow bots (A/B/rejoin) — only C/D may see one',
     ![...A.log, ...B.log, ...rejoinBot.log].some((e) => e.event === 'room:error')
   )
+
+  // DUMP_FIXTURES=1 (PLAN react-port step 3, doc 04 §5.2): room-code flows +
+  // errors fixture. Source = bot A — the room CREATOR: its log is the only
+  // one carrying room:created {code} (the code's origin) and is a superset of
+  // every other main-flow bot's log (B lacks room:created; if A is the
+  // guesser it also carries the room:updated seal). The room:error probes
+  // (C: 'not-found', D: 'full') and the rejoin room:snapshot land on
+  // separate sockets by protocol design and cannot merge into a one-client
+  // fixture — their behavior stays asserted by the unchanged checks above.
+  if (process.env.DUMP_FIXTURES === '1') {
+    const entries = await dumpFixture(A, 'modes-room-codes.json')
+    check(
+      'fixture: room:created {code} present (creator A — the room-code origin)',
+      entries.some((e) => e.name === 'room:created' && e.payload?.code === roomCode)
+    )
+    check(
+      'fixture: paired carries the same room code (X5)',
+      entries.some((e) => e.name === 'paired' && e.payload?.code === roomCode)
+    )
+    check(
+      'fixture: turn:start present (seat role read from the payload)',
+      entries.some(
+        (e) => e.name === 'turn:start' &&
+          (e.payload?.role === 'drawer' || e.payload?.role === 'guesser')
+      )
+    )
+  }
 }
 
 // ---- RUN 2 — sync pause/resume + destroy triggers (step 14) ----
@@ -815,6 +884,46 @@ async function run2(io) {
     'run2 hygiene: no profile:error / timer:error across the RUN 2 bots',
     !bots.some((e) => e.log.some((ev) => ev.event === 'profile:error' || ev.event === 'timer:error'))
   )
+
+  // DUMP_FIXTURES=1 (PLAN react-port step 3, doc 04 §5.2): sync pause/resume
+  // + destroy triggers fixture. Source = drawerBot — the seat-adaptive
+  // REMAINING player: the only socket that receives room:paused on EVERY
+  // disconnect (both variants), the drawer game:resumed copy (word +
+  // segments), the live game:stroke relay, the correct-guess resolution, and
+  // that executes the game:leave destroy trigger (a). The both-gone destroy
+  // branch (b) is SILENT — its proof is the fresh bots' room:error 'not-found'
+  // (E/H sockets), not a drawer-side event. drawerBot's log spans BOTH
+  // variants (it re-hosts game 2), so room:created is >= 1, not 2: if B was
+  // the game-1 drawer, A created game 1 and only game 2's room:created lands
+  // on this log.
+  if (process.env.DUMP_FIXTURES === '1') {
+    const entries = await dumpFixture(drawerBot, 'modes-pause-resume.json')
+    const count = (n) => entries.filter((e) => e.name === n).length
+    check(
+      'fixture: room:created present (the both-gone variant re-hosts)',
+      count('room:created') >= 1
+    )
+    check(
+      'fixture: room:paused on every disconnect (expect 4: 2 per variant)',
+      count('room:paused') >= 2
+    )
+    check(
+      'fixture: game:resumed on both resumes (expect 2)',
+      count('game:resumed') >= 2
+    )
+    check(
+      'fixture: game:stroke relay present (sync proof + post-resume; expect 8)',
+      count('game:stroke') >= 8
+    )
+    check(
+      'fixture: turn:end {reason:"correct"} resolves the resumed round',
+      entries.some(
+        (e) => e.name === 'turn:end' &&
+          e.payload?.reason === 'correct' &&
+          e.payload?.guesserCorrect === true
+      )
+    )
+  }
 }
 
 async function main() {

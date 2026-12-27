@@ -1,0 +1,307 @@
+[
+  {
+    "name": "paired",
+    "payload": {
+      "you": {
+        "id": "qZDkld92QIlwxhzEAAAB",
+        "username": "SmokeB",
+        "flag": "🇦🇩",
+        "flagUrl": null
+      },
+      "opponent": {
+        "username": "SmokeA",
+        "flag": "🇦🇩",
+        "flagUrl": null
+      },
+      "code": "EUCKZ",
+      "mode": "sync"
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "drawer",
+      "round": 1,
+      "turns": 6,
+      "wordLength": 5,
+      "endsAt": 1798341392249,
+      "word": "pilot"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.2,
+      "y": 0.5,
+      "last": null,
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.3,
+      "y": 0.735,
+      "last": {
+        "x": 0.2,
+        "y": 0.5
+      },
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.4,
+      "y": 0.792,
+      "last": {
+        "x": 0.3,
+        "y": 0.735
+      },
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.5,
+      "y": 0.628,
+      "last": {
+        "x": 0.4,
+        "y": 0.792
+      },
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.6,
+      "y": 0.367,
+      "last": {
+        "x": 0.5,
+        "y": 0.628
+      },
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "room:paused",
+    "payload": {
+      "code": "EUCKZ",
+      "username": "SmokeA"
+    }
+  },
+  {
+    "name": "game:resumed",
+    "payload": {
+      "code": "EUCKZ",
+      "waiting": false,
+      "round": 1,
+      "turns": 6,
+      "wordLength": 5,
+      "endsAt": 1798341392249,
+      "segments": [
+        {
+          "x": 0.2,
+          "y": 0.5,
+          "last": null,
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.3,
+          "y": 0.735,
+          "last": {
+            "x": 0.2,
+            "y": 0.5
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.4,
+          "y": 0.792,
+          "last": {
+            "x": 0.3,
+            "y": 0.735
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.5,
+          "y": 0.628,
+          "last": {
+            "x": 0.4,
+            "y": 0.792
+          },
+          "color": "#123456",
+          "size": 3
+        },
+        {
+          "x": 0.6,
+          "y": 0.367,
+          "last": {
+            "x": 0.5,
+            "y": 0.628
+          },
+          "color": "#123456",
+          "size": 3
+        }
+      ],
+      "word": "pilot"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.2,
+      "y": 0.5,
+      "last": null,
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.3,
+      "y": 0.735,
+      "last": {
+        "x": 0.2,
+        "y": 0.5
+      },
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:stroke",
+    "payload": {
+      "x": 0.4,
+      "y": 0.792,
+      "last": {
+        "x": 0.3,
+        "y": 0.735
+      },
+      "color": "#123456",
+      "size": 3,
+      "from": "qZDkld92QIlwxhzEAAAB"
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "SmokeA",
+      "text": "pilot",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "SmokeA",
+      "nextRound": 2,
+      "roles": {
+        "drawer": "SmokeA",
+        "guesser": "SmokeB"
+      },
+      "reason": "correct",
+      "final": false,
+      "score": [
+        {
+          "username": "SmokeA",
+          "points": 29
+        },
+        {
+          "username": "SmokeB",
+          "points": 0
+        }
+      ],
+      "points": 29
+    }
+  },
+  {
+    "name": "room:paused",
+    "payload": {
+      "code": "EUCKZ",
+      "username": "SmokeA"
+    }
+  },
+  {
+    "name": "room:created",
+    "payload": {
+      "code": "TXUQA"
+    }
+  },
+  {
+    "name": "paired",
+    "payload": {
+      "you": {
+        "id": "qZDkld92QIlwxhzEAAAB",
+        "username": "SmokeB",
+        "flag": "🇦🇩",
+        "flagUrl": null
+      },
+      "opponent": {
+        "username": "SmokeF",
+        "flag": "🇦🇩",
+        "flagUrl": null
+      },
+      "code": "TXUQA",
+      "mode": "sync"
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "drawer",
+      "round": 1,
+      "turns": 6,
+      "wordLength": 4,
+      "endsAt": 1798341394099,
+      "word": "leaf"
+    }
+  },
+  {
+    "name": "room:paused",
+    "payload": {
+      "code": "TXUQA",
+      "username": "SmokeF"
+    }
+  },
+  {
+    "name": "game:resumed",
+    "payload": {
+      "code": "TXUQA",
+      "waiting": false,
+      "round": 1,
+      "turns": 6,
+      "wordLength": 4,
+      "endsAt": 1798341394099,
+      "segments": [],
+      "word": "leaf"
+    }
+  },
+  {
+    "name": "room:paused",
+    "payload": {
+      "code": "TXUQA",
+      "username": "SmokeF"
+    }
+  }
+]
