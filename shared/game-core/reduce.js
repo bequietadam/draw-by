@@ -10,10 +10,13 @@
  * Ports used inside reduction (doc 04 §2.3):
  *   - feed(text)               — the pushFeed replacement
  *   - focusGuessInput()        — guessInput.focus() (risk 2, UX-critical)
- *   - renderSegments(segs)     — array = replay through the view's renderer
- *                                (replaySegments clears first — pixel-
- *                                identical); null = canvas wipe (turn:start
- *                                clearRect, game.js:419).
+ *   - renderSegments(segs, ctx) — array, no tag = replay through the view's
+ *                                renderer (replaySegments clears first —
+ *                                pixel-identical); array + {mode:
+ *                                'incremental'} = draw segments WITHOUT
+ *                                clearing (game:stroke, doc 05 §5 F1);
+ *                                null = canvas wipe (turn:start clearRect,
+ *                                game.js:419).
  * `emit` is NEVER called from reduction — inbound handlers never emit
  * (verified against game.js:382-759; the only side effects are the three
  * ports above plus DOM writes the view re-derives from the snapshot).
@@ -194,9 +197,11 @@ export function applyEvent(state, event, payload, ports, now) {
     // forwards the segment data through the render port (doc 04 §4: core
     // knows data, view owns mechanics). The view must render it WITHOUT
     // clearing per stroke (renderStroke semantics) — the step-13 stub-diff
-    // ctx log is the proof. Payload is a single segment or an array.
+    // ctx log is the proof. Payload is a single segment or an array; the
+    // {mode:'incremental'} tag (doc 05 §5 F1) marks stroke-context so the
+    // view renders renderStroke per segment WITHOUT clearing.
     case 'game:stroke': {
-      renderSegments?.(Array.isArray(p) ? p : [p]);
+      renderSegments?.(Array.isArray(p) ? p : [p], { mode: 'incremental' });
       break;
     }
 

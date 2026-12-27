@@ -75,8 +75,17 @@ export function initGame(net, { onGameEnd } = {}) {
     emit: (name, payload) => net.emit(name, payload),
     feed: pushFeed,
     focusGuessInput: () => guessInput.focus(),
-    renderSegments: (segments) => {
-      segments === null ? clearCanvas() : replaySegments(segments);
+    // doc 05 §5 F1: context dispatch — the port's 2nd arg distinguishes
+    // stroke-context (game:stroke, reduce.js:199) from replay-context.
+    renderSegments: (segments, ctxOpts) => {
+      if (segments === null) {
+        clearCanvas(); // reduce.js:146 — clear context
+      } else if (ctxOpts?.mode === 'incremental') {
+        // game:stroke — renderStroke per segment, NO clear (game.js:476–478)
+        for (const seg of segments) renderStroke(seg);
+      } else {
+        replaySegments(segments); // replay-context — clear + replay
+      }
     },
     now: Date.now,
   });

@@ -108,8 +108,9 @@ function snapshotChanged(before, after) {
  *   socket emit — the core's ONLY outbound channel (doc 04 §2.3:131).
  * @param {(text: string) => void} [ports.feed]      feed line port.
  * @param {() => void} [ports.focusGuessInput]       guesser focus (risk 2).
- * @param {(segments: object[] | null) => void} [ports.renderSegments]
- *   canvas seam: array = replay, null = clear (doc 04 §2.3:134-135).
+ * @param {(segments: object[] | null, ctx?: {mode?: string}) => void} [ports.renderSegments]
+ *   canvas seam: array = replay, null = clear (doc 04 §2.3:134-135);
+ *   {mode:'incremental'} = draw without clearing (doc 05 §5 F1).
  * @param {() => number} [ports.now]                 () => epoch ms (default Date.now).
  * @returns {{
  *   handle: (event: string, payload?: object) => void,
