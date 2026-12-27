@@ -14,10 +14,17 @@
 // Events are captured by an ordered recorder (socket.onAny — v4 clients do
 // not fire 'message') so events batched by socket.io (e.g. turn:end + the
 // NEXT turn:start in one flush) can never be missed by listener timing.
+//
+// DUMP_FIXTURES=1 additionally writes client B's ordered server→client log to
+// scripts/fixtures/sync-full.json ({name, payload} entries covering the full
+// sync flow: pairing → turns → give-up → round:next → game:leave; doc 04
+// §5.2). Captured ONCE, committed, never regenerated mid-port (PLAN rules).
+// Assertions are unchanged with or without the flag.
 
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { io } from 'socket.io-client';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -39,10 +46,19 @@ function ok(cond, msg) {
 /** Ordered capture of every server→client event on a socket. */
 function record(socket) {
   const events = [];
+  // Append-only mirror — never spliced by next(), never emptied by clear():
+  // the DUMP_FIXTURES=1 fixture source (doc 04 §5.2). Same entry objects,
+  // so the mirror stays ordered and complete regardless of consumption.
+  const all = [];
   // NB: socket.io-client v4 does NOT fire 'message' for server events —
   // onAny is the only catch-all (verified empirically in step 18).
-  socket.onAny((name, ...args) => events.push({ name, payload: args[0] }));
+  socket.onAny((name, ...args) => {
+    const entry = { name, payload: args[0] };
+    events.push(entry);
+    all.push(entry);
+  });
   return {
+    all,
     async next(event, ms = 8000) {
       const deadline = Date.now() + ms;
       while (Date.now() < deadline) {
@@ -58,6 +74,31 @@ function record(socket) {
       events.length = 0;
     },
   };
+}
+
+/** DUMP_FIXTURES=1: write one socket's ordered server→client log as the
+ *  sync-full fixture (doc 04 §5.2). Client B is the source: it is the socket
+ *  that also receives game:left (the game:leave consequence), so its log
+ *  covers the full sync flow end-to-end. Captured once, committed, never
+ *  regenerated mid-port (PLAN rules). Coverage checks are additive and
+ *  DUMP-only — the plain run's assertions are untouched. */
+async function dumpSyncFixture(socketRec, label) {
+  const dir = join(ROOT, 'scripts', 'fixtures');
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, 'sync-full.json');
+  await writeFile(file, `${JSON.stringify(socketRec.all, null, 2)}\n`);
+  const names = socketRec.all.map((e) => e.name);
+  const count = (n) => names.filter((x) => x === n).length;
+  ok(count('paired') >= 2, 'fixture: paired captured for both games');
+  ok(count('turn:start') >= 8, 'fixture: turn:start captured for all 8 turns');
+  ok(count('turn:end') >= 7, 'fixture: turn:end captured for all 7 rounds');
+  ok(socketRec.all.some((e) => e.name === 'game:end'),
+    'fixture: game:end present');
+  ok(socketRec.all.some((e) => e.name === 'turn:end' && e.payload?.reason === 'giveup'),
+    'fixture: give-up turn:end present');
+  ok(socketRec.all.some((e) => e.name === 'game:left' && e.payload?.username === 'ann'),
+    'fixture: game:left (game:leave consequence) present');
+  console.log(`fixture: wrote scripts/fixtures/sync-full.json (${socketRec.all.length} events, client ${label})`);
 }
 
 /** Wait for the client-side 'connect' event (not a server message). */
@@ -205,6 +246,10 @@ async function main() {
     const left = await recB.next('game:left');
     ok(left?.username === 'ann',
       `game:leave: game:left payload username === 'ann' (got ${left?.username})`);
+
+    if (process.env.DUMP_FIXTURES === '1') {
+      await dumpSyncFixture(recB, 'B');
+    }
 
     // --- rate limit: 11 timer:set in one second → ban -----------------------
     for (let i = 0; i < 11; i += 1) {

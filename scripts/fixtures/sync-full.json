@@ -1,0 +1,358 @@
+[
+  {
+    "name": "paired",
+    "payload": {
+      "you": {
+        "id": "nq9Oxawoyf7tcewkAAAB",
+        "username": "bob",
+        "flag": "🇬🇧",
+        "flagUrl": null
+      },
+      "opponent": {
+        "username": "ann",
+        "flag": "🇪🇸",
+        "flagUrl": null
+      },
+      "code": "6QPNE",
+      "mode": "sync"
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "drawer",
+      "round": 1,
+      "turns": 6,
+      "wordLength": 4,
+      "endsAt": 1798338656366,
+      "word": "fork"
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "ann",
+      "text": "fork",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "ann",
+      "nextRound": 2,
+      "roles": {
+        "drawer": "ann",
+        "guesser": "bob"
+      },
+      "reason": "correct",
+      "final": false,
+      "score": [
+        {
+          "username": "ann",
+          "points": 60
+        },
+        {
+          "username": "bob",
+          "points": 0
+        }
+      ],
+      "points": 60
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "guesser",
+      "round": 2,
+      "turns": 6,
+      "wordLength": 3,
+      "endsAt": 1798338656408
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "bob",
+      "text": "sun",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "bob",
+      "nextRound": 3,
+      "roles": {
+        "drawer": "bob",
+        "guesser": "ann"
+      },
+      "reason": "correct",
+      "final": false,
+      "score": [
+        {
+          "username": "ann",
+          "points": 60
+        },
+        {
+          "username": "bob",
+          "points": 60
+        }
+      ],
+      "points": 60
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "drawer",
+      "round": 3,
+      "turns": 6,
+      "wordLength": 6,
+      "endsAt": 1798338659431,
+      "word": "puzzle"
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "ann",
+      "text": "puzzle",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "ann",
+      "nextRound": 4,
+      "roles": {
+        "drawer": "ann",
+        "guesser": "bob"
+      },
+      "reason": "correct",
+      "final": false,
+      "score": [
+        {
+          "username": "ann",
+          "points": 120
+        },
+        {
+          "username": "bob",
+          "points": 60
+        }
+      ],
+      "points": 60
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "guesser",
+      "round": 4,
+      "turns": 6,
+      "wordLength": 10,
+      "endsAt": 1798338662454
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "bob",
+      "text": "helicopter",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "bob",
+      "nextRound": 5,
+      "roles": {
+        "drawer": "bob",
+        "guesser": "ann"
+      },
+      "reason": "correct",
+      "final": false,
+      "score": [
+        {
+          "username": "ann",
+          "points": 120
+        },
+        {
+          "username": "bob",
+          "points": 120
+        }
+      ],
+      "points": 60
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "drawer",
+      "round": 5,
+      "turns": 6,
+      "wordLength": 7,
+      "endsAt": 1798338665472,
+      "word": "ladybug"
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "ann",
+      "text": "ladybug",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "ann",
+      "nextRound": 6,
+      "roles": {
+        "drawer": "ann",
+        "guesser": "bob"
+      },
+      "reason": "correct",
+      "final": false,
+      "score": [
+        {
+          "username": "ann",
+          "points": 180
+        },
+        {
+          "username": "bob",
+          "points": 120
+        }
+      ],
+      "points": 60
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "guesser",
+      "round": 6,
+      "turns": 6,
+      "wordLength": 5,
+      "endsAt": 1798338668493
+    }
+  },
+  {
+    "name": "game:guess",
+    "payload": {
+      "username": "bob",
+      "text": "river",
+      "correct": true
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": true,
+      "guesserUsername": "bob",
+      "nextRound": 6,
+      "roles": {
+        "drawer": "ann",
+        "guesser": "bob"
+      },
+      "reason": "correct",
+      "final": true,
+      "score": [
+        {
+          "username": "ann",
+          "points": 180
+        },
+        {
+          "username": "bob",
+          "points": 180
+        }
+      ],
+      "points": 60
+    }
+  },
+  {
+    "name": "game:end",
+    "payload": {
+      "turnsPlayed": 6
+    }
+  },
+  {
+    "name": "paired",
+    "payload": {
+      "you": {
+        "id": "nq9Oxawoyf7tcewkAAAB",
+        "username": "bob",
+        "flag": "🇬🇧",
+        "flagUrl": null
+      },
+      "opponent": {
+        "username": "ann",
+        "flag": "🇪🇸",
+        "flagUrl": null
+      },
+      "code": "O8RSA",
+      "mode": "sync"
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "guesser",
+      "round": 1,
+      "turns": 6,
+      "wordLength": 6,
+      "endsAt": null
+    }
+  },
+  {
+    "name": "turn:end",
+    "payload": {
+      "guesserCorrect": false,
+      "guesserUsername": "bob",
+      "nextRound": 2,
+      "roles": {
+        "drawer": "bob",
+        "guesser": "ann"
+      },
+      "reason": "giveup",
+      "final": false,
+      "score": [
+        {
+          "username": "ann",
+          "points": 0
+        },
+        {
+          "username": "bob",
+          "points": 0
+        }
+      ],
+      "points": 0,
+      "word": "boxing"
+    }
+  },
+  {
+    "name": "turn:start",
+    "payload": {
+      "role": "drawer",
+      "round": 2,
+      "turns": 6,
+      "wordLength": 4,
+      "endsAt": null,
+      "word": "hand"
+    }
+  },
+  {
+    "name": "game:left",
+    "payload": {
+      "username": "ann"
+    }
+  }
+]
