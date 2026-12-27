@@ -169,7 +169,10 @@ export function initGame(net, { onGameEnd } = {}) {
   });
 
   core.subscribe(applySnapshot);
-  applySnapshot(core.getState()); // initial call — replicates game.js:239/275
+  // NOTE (doc 05 §5 F2): NO init applySnapshot — the old init program has NO
+  // state writes. The only init DOM writes besides the canvas ctx setup are
+  // the two hidden writes (game.js:239/275), interleaved with the listener
+  // registrations below. subscribe() fires on mutation only, never at init.
 
   // === step 12b: view-owned mechanics (pointer / click / countdown / guess) ===
 
@@ -215,13 +218,24 @@ export function initGame(net, { onGameEnd } = {}) {
   canvas?.addEventListener('pointerup', endStrokeHandler);
   canvas?.addEventListener('pointercancel', endStrokeHandler);
 
-  // --- click handlers (game.js:215–219, 247–252, 282–294, 363–367 event
-  //     types/wiring; guards + optimistic side effects live in the core
-  //     actions — steps 9–10 verified; the dead JS-created-button fallbacks
-  //     (game.js:229–238, 265–274) stay DROPPED) -----------------------------
-  startRoundBtn?.addEventListener('click', () => core.startRound());
-  submitBtn?.addEventListener('click', () => core.submitDrawing());
+  // --- click handlers, in the OLD INIT PROGRAM order with the two hidden
+  //     writes interleaved (doc 05 §5 F2; old mutations 6–12):
+  //     guess-form submit (old 6, game.js:170-equiv) → giveup (old 7, :215) →
+  //     hidden write start-round (:239, old 8) → start-round click (:247, old 9)
+  //     → hidden write submit (:275, old 10) → submit click (:282, old 11) →
+  //     next-round click (:363, old 12). Guards + optimistic side effects live
+  //     in the core actions; dead JS-created-button fallbacks stay DROPPED. ----
+  guessForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = (guessInput?.value ?? '').trim().toLowerCase();
+    core.sendGuess(text);
+    guessInput.value = '';
+  });
   giveupBtn?.addEventListener('click', () => core.giveUp());
+  startRoundBtn.hidden = true; // game.js:239 — init hidden write (old seq 8)
+  startRoundBtn?.addEventListener('click', () => core.startRound());
+  submitBtn.hidden = true; // game.js:275 — init hidden write (old seq 10)
+  submitBtn?.addEventListener('click', () => core.submitDrawing());
   nextRoundBtn?.addEventListener('click', () => core.voteNextRound());
 
   // --- countdown (game.js:184–206 lifecycle; deadline read from CORE state —
@@ -261,16 +275,10 @@ export function initGame(net, { onGameEnd } = {}) {
     tick();
     countdown = setInterval(tick, 250);
   }
-  startCountdown(); // started once at init; the core deadline drives everything
-
-  // --- guess input (game.js:170–181 body minus the guards — the core guards
-  //     them; the input clear is view-owned per the plan) --------------------
-  guessForm?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const text = (guessInput?.value ?? '').trim().toLowerCase();
-    core.sendGuess(text);
-    guessInput.value = '';
-  });
+  // NOTE (doc 05 §5 F2): startCountdown() is NOT called at init — the old init
+  // program has NO timer writes (the immediate tick below is suppressed). F4
+  // (13b-iii) wires start/stop to deadline transitions; per the 12a net.on
+  // LOCK, the restart trigger must be internal, not a new event hook.
 
   return {
     get role() { return core.getState().role; },
