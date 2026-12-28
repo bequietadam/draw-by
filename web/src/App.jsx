@@ -137,9 +137,15 @@ export default function App() {
     };
   }, [disposeClient, showToast, urlRoomCode]);
 
-  // onQuickMatch: LobbyScreen already emits profile:set + match:quick internally;
-  // the App-side handler is a no-op placeholder.
-  const handleQuickMatch = useCallback(() => {}, []);
+  // onQuickMatch(profile, {mode}) — same pattern: profile:set THEN match:quick
+  // {mode}, in that exact order. Pairing events without a stored profile are
+  // ignored by the server (handlers.js:999-1005), so both emits are required;
+  // mode rides the match:quick payload (legacy lobby.js:153-163 sendProfileThen).
+  const handleQuickMatch = useCallback((profile, { mode } = {}) => {
+    setStatusText(null);
+    socket.emit('profile:set', profile);
+    socket.emit('match:quick', { mode });
+  }, []);
 
   // onTimerChange(seconds|null): main.js has no timer wiring for the sync scope
   // (legacy timer logic lives in lobby.js) → no-op per spec.
