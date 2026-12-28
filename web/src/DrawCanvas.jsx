@@ -48,7 +48,7 @@ const CANVAS_H = 600;
  * @param {(seg: {x: number, y: number, last: null, color: string, size: number}) => void} [props.onStrokeStart]
  * @param {(seg: {x: number, y: number, last: {x: number, y: number} | null, color: string, size: number}) => void} [props.onStrokeMove]
  * @param {() => void} [props.onStrokeEnd]
- * @param {{renderSegments: (segments: object[] | null) => void}} ref
+ * @param {{renderSegments: (segments: object[] | null) => void, getCanvas: () => HTMLCanvasElement | null}} ref
  */
 const DrawCanvas = forwardRef(function DrawCanvas(
   { color = '#111111', size = 6, canDraw = true, onStrokeStart, onStrokeMove, onStrokeEnd },
@@ -115,11 +115,14 @@ const DrawCanvas = forwardRef(function DrawCanvas(
 
   // Imperative render target for the client's renderSegments port: the
   // parent registers this via client.setRenderSegmentsHandler in a later
-  // step (web/src/game-client.js:194-196).
+  // step (web/src/game-client.js:194-196). Also exposes getCanvas() (step
+  // 20b) — the live <canvas> DOM element for consumers that need it
+  // directly (e.g. GameScreen's screenshot wiring); no other behavior.
   useImperativeHandle(ref, () => ({
     renderSegments(segments) {
       replaySegments(segments);
     },
+    getCanvas: () => canvasRef.current,
   }), []);
 
   // --- outbound drawing (incremental stroke segments; game.js:111-136) ----

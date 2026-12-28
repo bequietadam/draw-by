@@ -27,6 +27,13 @@
 // the seal→startRound stash/replay is CORE-owned (pendingReplaySegments
 // is not snapshot-shipped; the ack replay arrives through this port
 // exactly once — the view adds no second replay source).
+// Step 20b: screenshot button — transcribes the legacy #screenshot-btn
+// click handler (public/js/main.js:122-128): calls downloadScreenshot
+// (web/src/screenshot.js, step 20) with {canvas, word, players}. Canvas
+// comes from the DrawCanvas handle's getCanvas(); word/players read from
+// the snapshot (never rebuilt); the legacy handler had no button disable
+// or error handling, so none is added here (screenshot.js owns the
+// download).
 //
 // Store wiring (A9): useSyncExternalStore over the core's own
 // subscribe/getState. Handle shape per web/src/game-client.js:185-198 —
@@ -43,6 +50,7 @@
 
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import DrawCanvas from './DrawCanvas';
+import { downloadScreenshot } from './screenshot.js';
 
 export function GameScreen({ client }) {
   // A9: the core IS the store — subscribe/getState come straight off the
@@ -247,6 +255,22 @@ export function GameScreen({ client }) {
     setGuessValue('');
   }
 
+  // === step 20b — screenshot click handler (transcribed from
+  // public/js/main.js:122-128) ===
+  // Legacy shape: downloadScreenshot({ canvas: <canvas element>,
+  // word: game.word ?? null, players: [...] }) — no await, no button
+  // disable, no error handling (screenshot.js owns the download). React
+  // wiring: canvas comes from the DrawCanvas handle's getCanvas(); word
+  // and players are the snapshot values read above (never rebuilt, never
+  // latched — the closure re-reads them every render).
+  function handleScreenshot() {
+    downloadScreenshot({
+      canvas: canvasRef.current?.getCanvas() ?? null,
+      word: word ?? null,
+      players: playerList,
+    });
+  }
+
   // === step 16 — pause/resume room lifecycle (NO new code paths) ===
   // Pause (core room:paused, game.js:603-610): the reducer sets
   // paused=true and stops the countdown (turnEndsAt=null, game.js:605),
@@ -424,6 +448,23 @@ export function GameScreen({ client }) {
             Give up
           </button>
         ) : null}
+        {/* Screenshot — step 20b: always visible (the legacy handler had
+            no gating/disable); markup mirrors index.html:89-95 (id, type,
+            aria-label + camera SVG icon) adapted to JSX attribute casing. */}
+        <button
+          id="screenshot-btn"
+          type="button"
+          aria-label="Screenshot"
+          data-testid="gs-screenshot"
+          onClick={handleScreenshot}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+               strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </button>
       </div>
 
       {/* i. BANNER + NEXT-ROUND — step 17: banner text renders while the
