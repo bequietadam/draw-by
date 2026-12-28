@@ -6,6 +6,16 @@
 // `paused` read from the snapshot (core-owned flag, never re-derived);
 // controls gate through the shipped derived flags; the countdown
 // freeze/resume rides the step-10 prevDeadlineRef edge logic unchanged.
+// Step 17: async interaction gates — action buttons render from the gate
+// enum's derived flags (showStartRoundBtn/showSubmitBtn/showGiveup,
+// state.js:127-131 per doc 04 §3.5:219-223) + the view-owned submit
+// optimistic hide via the shipped `locallySealed` (actions.js:96,110-113;
+// the core clears it on the next targeted turn:start/room:snapshot, so the
+// hide is snapshot-derived, never latched). Guess gating rides the shipped
+// guessInputEnabled/guessFormVisible; HANDOFF gotcha (step 11): after
+// game:end role=null and guessInputEnabled STAYS TRUE per the §3.5 formula
+// (`role!=='drawer'`) — the view re-derives gating from the snapshot on
+// every render and NEVER latches the flag false.
 //
 // Store wiring (A9): useSyncExternalStore over the core's own
 // subscribe/getState. Handle shape per web/src/game-client.js:185-198 —
@@ -277,11 +287,17 @@ export function GameScreen({ client }) {
         onStrokeEnd={() => client.core.endStroke()}
       />
 
-      {/* g. GUESS FORM — rendered only when the snapshot says
-             guessFormVisible; input gated by guessInputEnabled (both
-             re-derived EVERY render, never latched). Value is view-owned
-             (guessValue above); submit mirrors the core guard before
-             sending — see handleGuessSubmit. */}
+      {/* g. GUESS FORM — step 17: rendered only when the snapshot says
+             guessFormVisible (= role!=='drawer', state.js:130); input
+             gated by guessInputEnabled (= role!=='drawer' &&
+             gate!=='sealed-not-started' && !paused, state.js:129) — both
+             re-derived EVERY render, never latched. HANDOFF gotcha
+             (step 11): after game:end role=null, so BOTH flags stay TRUE
+             per the §3.5 formula — the view NEVER adds status-based
+             latching/disabling here (game:end sets status 'game-over' +
+             role=null; gating rides the shipped flags alone). Value is
+             view-owned (guessValue above); submit mirrors the core guard
+             before sending — see handleGuessSubmit. */}
       {state.guessFormVisible ? (
         <form
           className="gs-guess-form"
@@ -303,10 +319,18 @@ export function GameScreen({ client }) {
         </form>
       ) : null}
 
-      {/* h. ACTION BUTTONS — visibility re-derived from the snapshot flags
-             every render (showStartRoundBtn / showSubmitBtn / showGiveup);
-             never latched. Each onClick delegates to the guarded core
-             action (the core re-guards and notifies the snapshot). */}
+      {/* h. ACTION BUTTONS — step 17: async interaction gates from the
+             gate enum. Visibility re-derived from the snapshot flags EVERY
+             render (never latched); each flag is the core's pure
+             derivation of (role, gate, endsAt, paused) — state.js:127-131
+             per doc 04 §3.5:219-223:
+               showStartRoundBtn = role==='guesser' &&
+                                   gate==='sealed-not-started'
+               showSubmitBtn     = role==='drawer' && gate==='drawing'
+               showGiveup        = role==='drawer' && endsAt===null &&
+                                   !paused
+             Each onClick delegates to the guarded core action (the core
+             re-guards and notifies the snapshot). */}
       <div className="gs-actions" data-testid="gs-actions">
         {state.showStartRoundBtn ? (
           <button
@@ -317,7 +341,17 @@ export function GameScreen({ client }) {
             Start round
           </button>
         ) : null}
-        {state.showSubmitBtn ? (
+        {/* Submit — showSubmitBtn (iff role==='drawer' &&
+            gate==='drawing') AND NOT locallySealed: the view-owned
+            optimistic hide (actions.js:96; old game.js:287 hid the button
+            on click). submitDrawing sets locallySealed=true synchronously
+            (actions.js:113) while asyncPhase stays 'drawing' (doc 04
+            §3.4 item 2 — "my UI must look idle"), so the notify path
+            (index.js:187) re-renders and the button hides immediately.
+            The hide is snapshot-derived, never latched: the core clears
+            locallySealed on the next targeted turn:start /
+            room:snapshot (reduce.js:116,229). */}
+        {state.showSubmitBtn && !state.locallySealed ? (
           <button
             type="button"
             data-testid="gs-submit"
@@ -326,6 +360,9 @@ export function GameScreen({ client }) {
             Submit
           </button>
         ) : null}
+        {/* Give up — showGiveup re-derived from every snapshot (no core
+            pending flag for giveup; the next server event corrects — doc
+            04 §3.4 item 3; the click guard re-checks role/turnEndsAt). */}
         {state.showGiveup ? (
           <button
             type="button"
@@ -337,10 +374,14 @@ export function GameScreen({ client }) {
         ) : null}
       </div>
 
-      {/* i. BANNER + NEXT-ROUND — banner text renders while the snapshot
-             banner is non-null. Next-round button visible ONLY when
-             banner.kind === 'round' ('final' → none); disabled + 'Waiting…'
-             while nextRoundVotePending (re-derived every render). */}
+      {/* i. BANNER + NEXT-ROUND — step 17: banner text renders while the
+             snapshot banner is non-null. The banner `kind` drives the
+             next-round button from snapshot fields ONLY: kind==='round'
+             (reduce.js:458) → button visible; kind==='final' (the
+             game-end banner, reduce.js:440 — game:end does NOT clear it,
+             it stays until Home) → button hidden. disabled + 'Waiting…'
+             while nextRoundVotePending (actions.js:156-157; re-derived
+             every render, never latched). */}
       {state.banner ? (
         <div className="gs-banner" data-testid="gs-banner">
           {state.banner.text}
