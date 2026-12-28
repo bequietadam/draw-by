@@ -47,6 +47,18 @@
 // Secrecy rule: the word renders ONLY when role === 'drawer'.
 // Derived values are re-derived from the snapshot inline every render
 // (research doc 04 §3.5) — never latched; no local state or memo hooks.
+//
+// F5 (post-cutover bug round, out-of-plan user-approved): the invented
+// game-screen classes/ids are transcribed onto the LEGACY markup that
+// app.css styles (public/index.html:63-112): header.game-hud + .hud-meta/.hud-players
+// chips (span.player-chip > .player-name/.player-score, ui.js:23-58),
+// div#round-banner > p#round-banner-text + #next-round-btn, .game-main >
+// .canvas-wrap (DrawCanvas + .draw-controls screenshot) + aside.guess-side
+// (#feed > p, #start-round-btn, #submit-drawing-btn, #guess-form >
+// #guess-input, #giveup-btn). The section#screen-game shell + h1#game-title
+// live in App.jsx (F5). DEFERRED (user decision ~22:15): #home-btn,
+// #color-picker/#size-picker (feature gap; unused CSS rules acceptable).
+// Timer bar: --timer-fraction + data-state on #timer (ui.js:76-89).
 
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import DrawCanvas from './DrawCanvas';
@@ -72,6 +84,32 @@ export function GameScreen({ client }) {
   const remainingSec =
     endsAt != null ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : null;
   const timerText = remainingSec != null ? `${remainingSec}s` : null;
+
+  // Timer BAR presentation (F5 — transcribes ui.js setTimer, ui.js:76-89,
+  // + game.js:194-201: the legacy fraction denominator is the turn start
+  // time, which the snapshot ships as deadline.startedAt — game.js:80).
+  // fraction = remaining / max(1, endsAt - startedAt), clamped 0..1;
+  // data-state 'ok' (>0.5) | 'warn' (0.2-0.5] | 'danger' (<=0.2). No
+  // deadline → neither attribute (legacy setTimer(null) clears both; the
+  // unlimited "∞" text is legacy behavior this view never had — timerText
+  // stays null, unchanged). View-only presentation: re-derived from the
+  // same snapshot fields every render/tick; no game-logic change.
+  const startedAt = deadline?.startedAt ?? null;
+  const timerFraction =
+    endsAt != null && startedAt != null
+      ? Math.min(
+          1,
+          Math.max(0, (endsAt - Date.now()) / Math.max(1, endsAt - startedAt)),
+        )
+      : null;
+  const timerState =
+    timerFraction == null
+      ? null
+      : timerFraction > 0.5
+        ? 'ok'
+        : timerFraction > 0.2
+          ? 'warn'
+          : 'danger';
 
   // === step 10b (A) — countdown TICK lifecycle (transcribed from
   // public/js/game.js:191-206 startCountdown) ===
@@ -293,203 +331,243 @@ export function GameScreen({ client }) {
       data-testid="game-screen"
       data-paused={paused ? 'true' : 'false'}
     >
-      {/* a. ROUND counter */}
-      <div className="gs-round" data-testid="gs-round">
-        Round {round}
-      </div>
+      {/* HUD — legacy header.game-hud (index.html:66-74; app.css:169-263):
+             round chip, timer chip, role badge, then .hud-meta wrapping the
+             player chips. #home-btn (index.html:72) is DEFERRED (user
+             decision ~22:15 — the port has no Home control), so .hud-meta
+             holds only .hud-players. */}
+      <header className="game-hud">
+        {/* a. ROUND counter — span#round (index.html:67; app.css:179,189) */}
+        <span id="round" aria-label="Round">
+          Round {round}
+        </span>
 
-      {/* b. TIMER text — nothing rendered while deadline/endsAt is null */}
-      <div className="gs-timer" data-testid="gs-timer">
-        {timerText}
-      </div>
+        {/* b. TIMER text — nothing rendered while deadline/endsAt is null.
+               span#timer (index.html:68; app.css:180,194-213) + the
+               countdown bar: --timer-fraction / data-state per F5,
+               transcribing ui.js setTimer (ui.js:76-89). */}
+        <span
+          id="timer"
+          aria-label="Turn timer"
+          style={
+            timerFraction != null
+              ? { '--timer-fraction': String(timerFraction) }
+              : undefined
+          }
+          data-state={timerState}
+        >
+          {timerText}
+        </span>
 
-      {/* c. ROLE badge — the word is DRAWER-ONLY (secrecy rule) */}
-      <div className="gs-role" data-testid="gs-role">
-        {role === 'drawer' ? word : null}
-      </div>
+        {/* c. ROLE badge — the word is DRAWER-ONLY (secrecy rule).
+               span#role-badge (index.html:69; app.css:181,215-219) */}
+        <span id="role-badge" aria-label="Your role">
+          {role === 'drawer' ? word : null}
+        </span>
 
-      {/* d. PLAYER CHIPS — rendered from the snapshot's players (the list
-             is NEVER rebuilt). Score re-derived from the snapshot every
-             render (legacy wrote turn:end scores into each chip's
-             .player-score span, game.js:672-682; `?? 0` default matches
-             game.js:681). Winner marking per markedUsername above
-             (legacy setChipWinner, game.js:686-692). */}
-      <ul className="gs-players" data-testid="gs-players">
-        {playerList.map((p) => (
-          <li
-            key={p.username}
-            data-testid="gs-chip"
-            data-username={p.username}
-            className={
-              markedUsername === p.username
-                ? 'gs-chip gs-chip--winner'
-                : 'gs-chip'
-            }
-          >
-            <span className="gs-chip-name">{p.username}</span>
-            <span className="gs-chip-score" data-testid="gs-chip-score">
-              {p.score ?? 0}
-            </span>
-          </li>
-        ))}
-      </ul>
+        <div className="hud-meta">
+          {/* d. PLAYER CHIPS — rendered from the snapshot's players (the
+                 list is NEVER rebuilt). Score re-derived from the snapshot
+                 every render (legacy wrote turn:end scores into each chip's
+                 .player-score span, game.js:672-682; `?? 0` default matches
+                 game.js:681). Winner marking per markedUsername above
+                 (legacy setChipWinner toggles .winner, game.js:686-692).
+                 Chip structure per ui.js setPlayer (ui.js:23-58):
+                 span.player-chip > .player-name + .player-score. */}
+          <div className="hud-players" id="hud-players">
+            {playerList.map((p) => (
+              <span
+                key={p.username}
+                data-username={p.username}
+                className={
+                  markedUsername === p.username
+                    ? 'player-chip winner'
+                    : 'player-chip'
+                }
+              >
+                <span className="player-name">{p.username}</span>
+                <span className="player-score">{p.score ?? 0}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </header>
 
-      {/* e. FEED — rendered from client.feed.getLines() (the buffer lives
-             on the client handle, not the snapshot). Core-owned text
-             (no double-write): the view never pushes/rewrites feed entries
-             (legacy pushFeed, game.js:665-671 — entries arrive in the
-             buffer already formatted). */}
-      <ul className="gs-feed" data-testid="gs-feed">
-        {client.feed.getLines().map((entry, i) => (
-          <li className="gs-feed-item" data-testid="gs-feed-item" key={i}>
-            {entry}
-          </li>
-        ))}
-      </ul>
+      {/* i. BANNER + NEXT-ROUND — legacy div#round-banner (index.html:76-79;
+             app.css:266-288: fixed overlay card with a p + the next-round
+             button INSIDE). Moved here — between the HUD and .game-main —
+             to match the legacy DOM order. The banner `kind` drives the
+             next-round button from snapshot fields ONLY: kind==='round'
+             (reduce.js:458) → button visible; kind==='final' (the game-end
+             banner, reduce.js:440 — game:end does NOT clear it, it stays
+             until Home) → button hidden. Visibility UNCHANGED from the old
+             sibling render: banner && kind==='round' (banner null → kind
+             undefined → no button). disabled + 'Waiting…' while
+             nextRoundVotePending (actions.js:156-157; re-derived every
+             render, never latched). */}
+      {state.banner ? (
+        <div id="round-banner" role="alert" aria-live="polite">
+          <p id="round-banner-text">{state.banner.text}</p>
+          {state.banner.kind === 'round' ? (
+            <button
+              id="next-round-btn"
+              type="button"
+              disabled={state.nextRoundVotePending}
+              onClick={() => client.core.voteNextRound()}
+            >
+              {state.nextRoundVotePending ? 'Waiting…' : 'Next round'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* === SEAM step 10 — interaction (FILLED in 10a: canvas wiring,
              guess form, action buttons, banner + next-round) === */}
 
-      {/* f. DRAW CANVAS — imperative mount; canDraw mirrors the game.js:112
-             role guard (the core ALSO guards legality). Outbound segments
-             {x,y,last,color,size} pass straight into the guarded core
-             actions; inbound replay arrives via the renderSegments handler
-             registered above. */}
-      <DrawCanvas
-        ref={canvasRef}
-        canDraw={role === 'drawer'}
-        onStrokeStart={(seg) => client.core.beginStroke(seg)}
-        onStrokeMove={(seg) => client.core.moveStroke(seg)}
-        onStrokeEnd={() => client.core.endStroke()}
-      />
-
-      {/* g. GUESS FORM — step 17: rendered only when the snapshot says
-             guessFormVisible (= role!=='drawer', state.js:130); input
-             gated by guessInputEnabled (= role!=='drawer' &&
-             gate!=='sealed-not-started' && !paused, state.js:129) — both
-             re-derived EVERY render, never latched. HANDOFF gotcha
-             (step 11): after game:end role=null, so BOTH flags stay TRUE
-             per the §3.5 formula — the view NEVER adds status-based
-             latching/disabling here (game:end sets status 'game-over' +
-             role=null; gating rides the shipped flags alone). Value is
-             view-owned (guessValue above); submit mirrors the core guard
-             before sending — see handleGuessSubmit. */}
-      {state.guessFormVisible ? (
-        <form
-          className="gs-guess-form"
-          data-testid="gs-guess-form"
-          onSubmit={handleGuessSubmit}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            data-testid="gs-guess-input"
-            value={guessValue}
-            onChange={(e) => setGuessValue(e.target.value)}
-            disabled={!state.guessInputEnabled}
-            autoComplete="off"
+      {/* f. GAME MAIN — legacy div.game-main grid (index.html:81;
+             app.css:291-296): canvas column + aside.guess-side column. */}
+      <div className="game-main">
+        <div className="canvas-wrap">
+          {/* g. DRAW CANVAS — imperative mount; canDraw mirrors the game.js:112
+                 role guard (the core ALSO guards legality). Outbound segments
+                 {x,y,last,color,size} pass straight into the guarded core
+                 actions; inbound replay arrives via the renderSegments handler
+                 registered above. */}
+          <DrawCanvas
+            ref={canvasRef}
+            canDraw={role === 'drawer'}
+            onStrokeStart={(seg) => client.core.beginStroke(seg)}
+            onStrokeMove={(seg) => client.core.moveStroke(seg)}
+            onStrokeEnd={() => client.core.endStroke()}
           />
-          <button type="submit" data-testid="gs-guess-send">
-            Send
-          </button>
-        </form>
-      ) : null}
-
-      {/* h. ACTION BUTTONS — step 17: async interaction gates from the
-             gate enum. Visibility re-derived from the snapshot flags EVERY
-             render (never latched); each flag is the core's pure
-             derivation of (role, gate, endsAt, paused) — state.js:127-131
-             per doc 04 §3.5:219-223:
-               showStartRoundBtn = role==='guesser' &&
-                                   gate==='sealed-not-started'
-               showSubmitBtn     = role==='drawer' && gate==='drawing'
-               showGiveup        = role==='drawer' && endsAt===null &&
-                                   !paused
-             Each onClick delegates to the guarded core action (the core
-             re-guards and notifies the snapshot). */}
-      <div className="gs-actions" data-testid="gs-actions">
-        {state.showStartRoundBtn ? (
-          <button
-            type="button"
-            data-testid="gs-start-round"
-            onClick={() => client.core.startRound()}
-          >
-            Start round
-          </button>
-        ) : null}
-        {/* Submit — showSubmitBtn (iff role==='drawer' &&
-            gate==='drawing') AND NOT locallySealed: the view-owned
-            optimistic hide (actions.js:96; old game.js:287 hid the button
-            on click). submitDrawing sets locallySealed=true synchronously
-            (actions.js:113) while asyncPhase stays 'drawing' (doc 04
-            §3.4 item 2 — "my UI must look idle"), so the notify path
-            (index.js:187) re-renders and the button hides immediately.
-            The hide is snapshot-derived, never latched: the core clears
-            locallySealed on the next targeted turn:start /
-            room:snapshot (reduce.js:116,229). */}
-        {state.showSubmitBtn && !state.locallySealed ? (
-          <button
-            type="button"
-            data-testid="gs-submit"
-            onClick={() => client.core.submitDrawing()}
-          >
-            Submit
-          </button>
-        ) : null}
-        {/* Give up — showGiveup re-derived from every snapshot (no core
-            pending flag for giveup; the next server event corrects — doc
-            04 §3.4 item 3; the click guard re-checks role/turnEndsAt). */}
-        {state.showGiveup ? (
-          <button
-            type="button"
-            data-testid="gs-giveup"
-            onClick={() => client.core.giveUp()}
-          >
-            Give up
-          </button>
-        ) : null}
-        {/* Screenshot — step 20b: always visible (the legacy handler had
-            no gating/disable); markup mirrors index.html:89-95 (id, type,
-            aria-label + camera SVG icon) adapted to JSX attribute casing. */}
-        <button
-          id="screenshot-btn"
-          type="button"
-          aria-label="Screenshot"
-          data-testid="gs-screenshot"
-          onClick={handleScreenshot}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-               stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-               strokeLinejoin="round" aria-hidden="true" focusable="false">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-            <circle cx="12" cy="13" r="4"></circle>
-          </svg>
-        </button>
-      </div>
-
-      {/* i. BANNER + NEXT-ROUND — step 17: banner text renders while the
-             snapshot banner is non-null. The banner `kind` drives the
-             next-round button from snapshot fields ONLY: kind==='round'
-             (reduce.js:458) → button visible; kind==='final' (the
-             game-end banner, reduce.js:440 — game:end does NOT clear it,
-             it stays until Home) → button hidden. disabled + 'Waiting…'
-             while nextRoundVotePending (actions.js:156-157; re-derived
-             every render, never latched). */}
-      {state.banner ? (
-        <div className="gs-banner" data-testid="gs-banner">
-          {state.banner.text}
+          {/* .draw-controls (index.html:84-97; app.css:330-338) — the
+              screenshot button in its LEGACY position (app.css:357-365:
+              margin-left:auto pushes it right). #color-picker/#size-picker
+              (index.html:85-88) are DEFERRED (user decision ~22:15 —
+              feature gap; unused CSS rules acceptable). Screenshot click:
+              step 20b (transcribed from public/js/main.js:122-128): calls
+              downloadScreenshot (web/src/screenshot.js, step 20) with
+              {canvas, word, players}. Canvas comes from the DrawCanvas
+              handle's getCanvas(); word/players read from the snapshot
+              (never rebuilt); the legacy handler had no button disable or
+              error handling, so none is added here (screenshot.js owns the
+              download). */}
+          <div className="draw-controls">
+            <button
+              id="screenshot-btn"
+              type="button"
+              aria-label="Screenshot"
+              onClick={handleScreenshot}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                   strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+            </button>
+          </div>
         </div>
-      ) : null}
-      {state.banner?.kind === 'round' ? (
-        <button
-          type="button"
-          data-testid="gs-next-round"
-          disabled={state.nextRoundVotePending}
-          onClick={() => client.core.voteNextRound()}
-        >
-          {state.nextRoundVotePending ? 'Waiting…' : 'Next round'}
-        </button>
-      ) : null}
+
+        <aside className="guess-side">
+          {/* h. FEED — div#feed > p entries (index.html:101; app.css:374-391
+                 — `#feed p` scopes the entry styling, so entries are <p>,
+                 not <li>; legacy pushFeed creates one <p> per line,
+                 ui.js:61-69). Rendered from client.feed.getLines() (the
+                 buffer lives on the client handle, not the snapshot).
+                 Core-owned text (no double-write): the view never
+                 pushes/rewrites feed entries (game.js:665-671 — entries
+                 arrive in the buffer already formatted). */}
+          <div id="feed" aria-label="Game feed" aria-live="polite">
+            {client.feed.getLines().map((entry, i) => (
+              <p key={i}>{entry}</p>
+            ))}
+          </div>
+
+          {/* Action buttons — step 17: async interaction gates from the
+              gate enum, in legacy guess-side order (index.html:102-103:
+              start-round + submit-drawing sit between the feed and the
+              guess form). Visibility re-derived from the snapshot flags
+              EVERY render (never latched); each flag is the core's pure
+              derivation of (role, gate, endsAt, paused) — state.js:127-131
+              per doc 04 §3.5:219-223:
+                showStartRoundBtn = role==='guesser' &&
+                                    gate==='sealed-not-started'
+                showSubmitBtn     = role==='drawer' && gate==='drawing'
+                showGiveup        = role==='drawer' && endsAt===null &&
+                                    !paused
+              Each onClick delegates to the guarded core action (the core
+              re-guards and notifies the snapshot). */}
+          {state.showStartRoundBtn ? (
+            <button
+              id="start-round-btn"
+              type="button"
+              onClick={() => client.core.startRound()}
+            >
+              Start round
+            </button>
+          ) : null}
+          {/* Submit — showSubmitBtn (iff role==='drawer' &&
+              gate==='drawing') AND NOT locallySealed: the view-owned
+              optimistic hide (actions.js:96; old game.js:287 hid the button
+              on click). submitDrawing sets locallySealed=true synchronously
+              (actions.js:113) while asyncPhase stays 'drawing' (doc 04
+              §3.4 item 2 — "my UI must look idle"), so the notify path
+              (index.js:187) re-renders and the button hides immediately.
+              The hide is snapshot-derived, never latched: the core clears
+              locallySealed on the next targeted turn:start /
+              room:snapshot (reduce.js:116,229). */}
+          {state.showSubmitBtn && !state.locallySealed ? (
+            <button
+              id="submit-drawing-btn"
+              type="button"
+              onClick={() => client.core.submitDrawing()}
+            >
+              Submit
+            </button>
+          ) : null}
+          {/* Guess form — form#guess-form + input#guess-input (index.html:104-108;
+              app.css:393-409). Step 17: rendered only when the snapshot says
+              guessFormVisible (= role!=='drawer', state.js:130); input
+              gated by guessInputEnabled (= role!=='drawer' &&
+              gate!=='sealed-not-started' && !paused, state.js:129) — both
+              re-derived EVERY render, never latched. HANDOFF gotcha
+              (step 11): after game:end role=null, so BOTH flags stay TRUE
+              per the §3.5 formula — the view NEVER adds status-based
+              latching/disabling here (game:end sets status 'game-over' +
+              role=null; gating rides the shipped flags alone). Value is
+              view-owned (guessValue above); submit mirrors the core guard
+              before sending — see handleGuessSubmit. */}
+          {state.guessFormVisible ? (
+            <form id="guess-form" onSubmit={handleGuessSubmit}>
+              <input
+                ref={inputRef}
+                id="guess-input"
+                type="text"
+                value={guessValue}
+                onChange={(e) => setGuessValue(e.target.value)}
+                disabled={!state.guessInputEnabled}
+                autoComplete="off"
+              />
+              <button type="submit">Send</button>
+            </form>
+          ) : null}
+
+          {/* Give up — button#giveup-btn (index.html:109; app.css:411-414).
+              showGiveup re-derived from every snapshot (no core pending
+              flag for giveup; the next server event corrects — doc 04 §3.4
+              item 3; the click guard re-checks role/turnEndsAt). */}
+          {state.showGiveup ? (
+            <button
+              id="giveup-btn"
+              type="button"
+              onClick={() => client.core.giveUp()}
+            >
+              Give up
+            </button>
+          ) : null}
+        </aside>
+      </div>
     </div>
   );
 }

@@ -169,12 +169,17 @@ export default function App() {
 
   return (
     // Legacy page shell (public/index.html:13-16): <main> is the page wrapper;
-    // the lobby section carries #screen-lobby + the h1#lobby-title that
-    // app.css scopes (app.css:47-53, 83-87). The game branch render is
-    // untouched — its section shell is the F5 step.
+    // the lobby section carries #screen-lobby + the h1#lobby-title and the
+    // game section carries #screen-game + the h1#game-title.visually-hidden
+    // (index.html:63-64) that app.css scopes (app.css:47-53, 83-87). F5
+    // restored the game branch's section shell; the lobby branch (8033606)
+    // is untouched.
     <main>
       {view === 'game' ? (
-        <GameScreen client={clientRef.current} />
+        <section id="screen-game" aria-labelledby="game-title">
+          <h1 id="game-title" className="visually-hidden">Game</h1>
+          <GameScreen client={clientRef.current} />
+        </section>
       ) : (
         <section id="screen-lobby" aria-labelledby="lobby-title">
           <h1 id="lobby-title">draw-by</h1>

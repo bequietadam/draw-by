@@ -155,6 +155,7 @@ const DrawCanvas = forwardRef(function DrawCanvas(
 
   return (
     <canvas
+      id="canvas"
       ref={canvasRef}
       width={CANVAS_W}
       height={CANVAS_H}
