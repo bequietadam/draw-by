@@ -16,6 +16,17 @@
 // game:end role=null and guessInputEnabled STAYS TRUE per the §3.5 formula
 // (`role!=='drawer'`) — the view re-derives gating from the snapshot on
 // every render and NEVER latches the flag false.
+// Step 18: async restore rendering — the renderSegments port handler
+// consumes the (segments, ctx) contract (game-client.js:123-127): null →
+// clear, array → clear+full replay, {mode:'incremental'} → draw without
+// clearing (doc 05 §5 F1). DrawCanvas keeps the game.js clear+replay
+// signature, so the incremental path accumulates segments in a view ref
+// and re-replays the FULL recording in ONE replay (no clear between
+// segments inside one replay — pixel-identical to no-clear drawing).
+// Restore state (role/round/word/timer) renders from the snapshot alone;
+// the seal→startRound stash/replay is CORE-owned (pendingReplaySegments
+// is not snapshot-shipped; the ack replay arrives through this port
+// exactly once — the view adds no second replay source).
 //
 // Store wiring (A9): useSyncExternalStore over the core's own
 // subscribe/getState. Handle shape per web/src/game-client.js:185-198 —
@@ -158,12 +169,53 @@ export function GameScreen({ client }) {
   // renderSegments(segments); the core replays stored segments through it.
   const canvasRef = useRef(null);
 
+  // === step 18 — renderSegments port dispatch (restore stash/replay +
+  // incremental strokes) ===
+  // The client's canvas seam (game-client.js:123-127) hands the registered
+  // handler (segments, ctx): array = replay (clear + full replay), null =
+  // clear, ctx={mode:'incremental'} = draw WITHOUT clearing (doc 05 §5 F1;
+  // game:stroke dispatch at reduce.js:204). DrawCanvas's handle keeps the
+  // game.js signature — renderSegments(segments) ALWAYS clears + replays —
+  // so the incremental path is wired HERE: stroke segments accumulate in
+  // incrementalSegmentsRef and the FULL recording is re-replayed through
+  // DrawCanvas in ONE call (one clear, then every segment stroked
+  // back-to-back — no clear between segments inside one replay; the
+  // resulting bitmap is pixel-identical to drawing without clearing).
+  // Core-side orchestration is consumed, never re-implemented: the seal →
+  // startRound two-phase stash (pendingReplaySegments, state.js:58 — NOT
+  // snapshot-shipped) replays through this port exactly once at ack
+  // (reduce.js:309-311 clears the stash after replaying), and the
+  // turn:start wipe (renderSegments(null), reduce.js:149) empties the
+  // buffer so a superseded round's strokes never leak.
+  const incrementalSegmentsRef = useRef([]);
+
   // Register the core's renderSegments handler against the mounted canvas
   // (game-client.js setRenderSegmentsHandler); unregister on cleanup.
   useEffect(() => {
-    client.setRenderSegmentsHandler((segments) =>
-      canvasRef.current?.renderSegments(segments),
-    );
+    client.setRenderSegmentsHandler((segments, ctx) => {
+      if (!Array.isArray(segments)) {
+        // null (or non-array) → clear only; empty the incremental buffer
+        // (turn:start wipe / room reset).
+        incrementalSegmentsRef.current = [];
+        canvasRef.current?.renderSegments(segments);
+        return;
+      }
+      if (ctx?.mode === 'incremental') {
+        // game:stroke (reduce.js:204): append, then re-replay the FULL
+        // recording — DrawCanvas clears once and strokes every segment
+        // back-to-back in one replay (F1: no per-segment clearing).
+        incrementalSegmentsRef.current =
+          incrementalSegmentsRef.current.concat(segments);
+        canvasRef.current?.renderSegments(incrementalSegmentsRef.current);
+        return;
+      }
+      // Full replay — room:snapshot restore (reduce.js:251), the
+      // seal→startRound ack / post-start notify (reduce.js:308,310), or
+      // the turn:resume recording restore (reduce.js:379). The array IS
+      // the whole recording: replace the buffer, then clear + replay once.
+      incrementalSegmentsRef.current = segments.slice();
+      canvasRef.current?.renderSegments(segments);
+    });
     return () => client.setRenderSegmentsHandler(null);
   }, [client]);
 
