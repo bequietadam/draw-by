@@ -12,7 +12,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import socket from './socket.js';
 import { createGameClient } from './game-client.js';
 import LobbyScreen from './LobbyScreen';
-import GameScreen from './GameScreen';
+import { GameScreen } from './GameScreen';
 
 const TOAST_MS = 4000; // main.js:151 — quit toast auto-dismiss ~4s
 
