@@ -16,7 +16,7 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server);
 
-app.use('/', express.static(join(root, 'public')));
+app.use('/', express.static(join(root, 'web', 'dist')));
 app.use('/shared', express.static(join(root, 'shared')));
 
 const handlers = register(io);
