@@ -78,10 +78,12 @@ export default function App() {
     // game:left → opponent hit Home (transcribes main.js:144-153): dispose the
     // client, return to the lobby, and show the quit toast carrying the leaver's
     // username; auto-dismiss after ~4s. Back-to-back quits restart the timer.
+    // Wording: user's exact phrasing "«username» left" (round-2 bug round,
+    // user decision ~00:38) — replaces the legacy trailing sentence.
     const onGameLeft = (payload = {}) => {
       disposeClient();
       setView('lobby');
-      showToast(`${payload?.username ?? 'Your opponent'} left the game.`);
+      showToast(`${payload?.username ?? 'Your opponent'} left`);
     };
 
     // timer:error → toast (legacy lobby.js ban countdown; sync scope surfaces a
@@ -167,6 +169,20 @@ export default function App() {
     socket.emit('room:join', { code });
   }, []);
 
+  // onHome — Home button (doc 09 §2, out-of-plan user-approved): transcribes
+  // legacy main.js:133-139 + Q3 disposal. Mode-agnostic: ALWAYS emit
+  // game:leave (server no-ops for async — doc 09 §2.2 step 2; do not
+  // "improve"). replaceState clears the ?room= deep link (A5, main.js:137).
+  // disposeClient() per Q3 (user-approved). No zombie-interval replication:
+  // setView('lobby') unmounts GameScreen; its effect cleanup kills the
+  // countdown (spec §2.3 mapping 3).
+  const handleHome = useCallback(() => {
+    socket.emit('game:leave');            // main.js:134 — no payload
+    history.replaceState(null, '', '/');  // main.js:137 — A5 URL clear
+    disposeClient();                      // Q3: user-approved
+    setView('lobby');
+  }, [disposeClient]);
+
   return (
     // Legacy page shell (public/index.html:13-16): <main> is the page wrapper;
     // the lobby section carries #screen-lobby + the h1#lobby-title and the
@@ -178,7 +194,7 @@ export default function App() {
       {view === 'game' ? (
         <section id="screen-game" aria-labelledby="game-title">
           <h1 id="game-title" className="visually-hidden">Game</h1>
-          <GameScreen client={clientRef.current} />
+          <GameScreen client={clientRef.current} onHome={handleHome} />
         </section>
       ) : (
         <section id="screen-lobby" aria-labelledby="lobby-title">

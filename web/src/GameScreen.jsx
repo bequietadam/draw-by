@@ -56,15 +56,17 @@
 // .canvas-wrap (DrawCanvas + .draw-controls screenshot) + aside.guess-side
 // (#feed > p, #start-round-btn, #submit-drawing-btn, #guess-form >
 // #guess-input, #giveup-btn). The section#screen-game shell + h1#game-title
-// live in App.jsx (F5). DEFERRED (user decision ~22:15): #home-btn,
-// #color-picker/#size-picker (feature gap; unused CSS rules acceptable).
+// live in App.jsx (F5). Doc 09 (round-2 bug round, out-of-plan
+// user-approved): #home-btn + #color-picker/#size-picker IMPLEMENTED —
+// view-owned brush state (no persistence, Q1) + App-level onHome prop
+// (Q3 disposeClient); legacy CSS hooks already live in the SPA.
 // Timer bar: --timer-fraction + data-state on #timer (ui.js:76-89).
 
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import DrawCanvas from './DrawCanvas';
 import { downloadScreenshot } from './screenshot.js';
 
-export function GameScreen({ client }) {
+export function GameScreen({ client, onHome }) {
   // A9: the core IS the store — subscribe/getState come straight off the
   // handle. Both references are stable per client (created once by
   // mount()), which useSyncExternalStore requires.
@@ -211,6 +213,13 @@ export function GameScreen({ client }) {
   // flag, so it never conflicts with the inline-re-derive rule).
   const [guessValue, setGuessValue] = useState('');
 
+  // === doc 09 §1 — brush pickers (out-of-plan, user-approved) ===
+  // View-owned state, same pattern as guessValue. NO persistence (Q1
+  // decision: GameScreen-local useState; resets on remount). Defaults
+  // mirror legacy index.html:86,88 / game.js:105-106.
+  const [brushColor, setBrushColor] = useState('#111111');
+  const [brushSize, setBrushSize] = useState(6);
+
   // Canvas imperative handle: DrawCanvas's useImperativeHandle exposes
   // renderSegments(segments); the core replays stored segments through it.
   const canvasRef = useRef(null);
@@ -333,9 +342,9 @@ export function GameScreen({ client }) {
     >
       {/* HUD — legacy header.game-hud (index.html:66-74; app.css:169-263):
              round chip, timer chip, role badge, then .hud-meta wrapping the
-             player chips. #home-btn (index.html:72) is DEFERRED (user
-             decision ~22:15 — the port has no Home control), so .hud-meta
-             holds only .hud-players. */}
+             player chips + #home-btn (index.html:70-73; doc 09 §2 — the
+             button slots in AFTER the chips div, app.css:221-225
+             margin-left:auto pushes it right). */}
       <header className="game-hud">
         {/* a. ROUND counter — span#round (index.html:67; app.css:179,189) */}
         <span id="round" aria-label="Round">
@@ -390,6 +399,15 @@ export function GameScreen({ client }) {
               </span>
             ))}
           </div>
+          {/* e. HOME BUTTON — doc 09 §2 (out-of-plan, user-approved):
+                 legacy index.html:71-72 (button AFTER the chips div;
+                 app.css:221-225 margin-left:auto pushes it right).
+                 onClick delegates to App's handleHome via the onHome prop
+                 (A10 — the view never touches the wire; App owns it).
+                 No aria-label, no disabled state, ever (spec §2.1). */}
+          <button id="home-btn" type="button" onClick={onHome}>
+            Home
+          </button>
         </div>
       </header>
 
@@ -436,15 +454,19 @@ export function GameScreen({ client }) {
           <DrawCanvas
             ref={canvasRef}
             canDraw={role === 'drawer'}
+            color={brushColor}
+            size={brushSize}
             onStrokeStart={(seg) => client.core.beginStroke(seg)}
             onStrokeMove={(seg) => client.core.moveStroke(seg)}
             onStrokeEnd={() => client.core.endStroke()}
           />
           {/* .draw-controls (index.html:84-97; app.css:330-338) — the
-              screenshot button in its LEGACY position (app.css:357-365:
-              margin-left:auto pushes it right). #color-picker/#size-picker
-              (index.html:85-88) are DEFERRED (user decision ~22:15 —
-              feature gap; unused CSS rules acceptable). Screenshot click:
+              color/size pickers (index.html:85-88; doc 09 §1 — view-owned
+              brushColor/brushSize state, NO persistence per Q1; the
+              Number() coercion on size is MANDATORY: the server rejects
+              non-finite size, handlers.js:1113,420) then the screenshot
+              button in its LEGACY position (app.css:357-365:
+              margin-left:auto pushes it right). Screenshot click:
               step 20b (transcribed from public/js/main.js:122-128): calls
               downloadScreenshot (web/src/screenshot.js, step 20) with
               {canvas, word, players}. Canvas comes from the DrawCanvas
@@ -453,6 +475,25 @@ export function GameScreen({ client }) {
               error handling, so none is added here (screenshot.js owns the
               download). */}
           <div className="draw-controls">
+            {/* Color/size pickers — legacy DOM order (index.html:85-88),
+                BEFORE #screenshot-btn. No disabled state, no aria-labels,
+                no new CSS (app.css:342-355 hooks are already live). */}
+            <label htmlFor="color-picker">Color</label>
+            <input
+              id="color-picker"
+              type="color"
+              value={brushColor}
+              onChange={(e) => setBrushColor(e.target.value)}
+            />
+            <label htmlFor="size-picker">Size</label>
+            <input
+              id="size-picker"
+              type="range"
+              min="2"
+              max="40"
+              value={brushSize}
+              onChange={(e) => setBrushSize(Number(e.target.value))}
+            />
             <button
               id="screenshot-btn"
               type="button"
