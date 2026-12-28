@@ -93,7 +93,10 @@ export default function CountryPicker({ value, onChange }) {
 
   return (
     <div className="country-widget">
+      {/* Legacy ids restored: app.css scopes trigger/list styling via
+          #country-trigger / #country-list (index.html:24,27). */}
       <button
+        id="country-trigger"
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -102,7 +105,7 @@ export default function CountryPicker({ value, onChange }) {
       >
         {selected ? buildFlag(selected) : null}
       </button>
-      <ul role="listbox" hidden={!open}>
+      <ul id="country-list" role="listbox" hidden={!open}>
         {COUNTRIES.map((c) => (
           <li
             key={c.code}
