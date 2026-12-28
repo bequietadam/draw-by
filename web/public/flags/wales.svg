@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2">
+  <!-- Y Ddraig Goch: white over green, red stylized dragon -->
+  <rect width="3" height="1" fill="#FFFFFF"/>
+  <rect y="1" width="3" height="1" fill="#00843D"/>
+  <g fill="#C8102E">
+    <!-- tail: curves right from body rear, tapering, ends near (2.2, 0.8) -->
+    <path d="M1.8 1.08 C2.05 1.1 2.18 0.98 2.2 0.8 C2.08 0.98 1.94 1.14 1.76 1.2 Z"/>
+    <!-- body -->
+    <ellipse cx="1.5" cy="1.05" rx="0.35" ry="0.2"/>
+    <!-- left wing rising toward (1.1, 0.45) -->
+    <path d="M1.38 0.92 C1.2 0.8 1.12 0.62 1.1 0.45 C1.22 0.6 1.36 0.74 1.5 0.88 Z"/>
+    <!-- right wing rising toward (1.9, 0.45) -->
+    <path d="M1.62 0.92 C1.8 0.8 1.88 0.62 1.9 0.45 C1.78 0.6 1.64 0.74 1.5 0.88 Z"/>
+    <!-- neck + head with open jaw around (1.05, 0.5) -->
+    <path d="M1.32 0.98 C1.18 0.82 1.1 0.65 1.07 0.5 L0.92 0.56 L1.04 0.44 L0.88 0.4 L1.06 0.36 C1.14 0.58 1.26 0.82 1.45 0.98 Z"/>
+    <!-- four legs under the body -->
+    <path d="M1.28 1.15 L1.2 1.55 L1.3 1.55 L1.38 1.18 Z"/>
+    <path d="M1.42 1.2 L1.38 1.55 L1.47 1.55 L1.5 1.22 Z"/>
+    <path d="M1.6 1.2 L1.62 1.55 L1.71 1.55 L1.68 1.18 Z"/>
+    <path d="M1.74 1.15 L1.8 1.55 L1.9 1.5 L1.82 1.12 Z"/>
+  </g>
+</svg>

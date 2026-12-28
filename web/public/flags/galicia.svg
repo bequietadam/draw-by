@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" width="300" height="200">
+  <!-- Galicia: white field with a single diagonal blue band -->
+  <rect x="0" y="0" width="3" height="2" fill="#FFFFFF"/>
+  <line x1="0" y1="0" x2="3" y2="2" stroke="#0065BD" stroke-width="0.5"/>
+</svg>
