@@ -3,8 +3,9 @@
 // Transcribe-first port of the Phase A lobby (username + country + mode/timer
 // selects + Quick match, profile validation, mode persistence) with NO logic
 // change; only the React shell around it is adapted. Legacy sources:
-//   - markup (index.html:20-46,58): username-row (input + country widget),
-//     Turn timer select, Mode select, Quick match button, #lobby-status.
+//   - markup (index.html:20-58): username-row (input + country widget),
+//     Turn timer select, Mode select, Quick match button, room forms
+//     (room-ui, :48-56), #lobby-status.
 //   - mode persistence A7 (lobby.js:15-36): localStorage key 'drawby.mode',
 //     default 'sync', try/catch fail-safe; read at init (:51-52), written on
 //     change (:212-217).
@@ -23,8 +24,18 @@
 //   onQuickMatch(profile, payload)  profile = { username, countryCode },
 //                                   payload = { mode } (match:quick shape).
 //   onTimerChange(seconds|null)     parent maps to the 'timer:set' emit.
-// Phase B step 14 adds the room forms; intentionally NOT rendered here.
-import { useState } from 'react';
+// Phase B step 14 — room forms (same then-ordering contract, lobby.js:166-183):
+//   onCreateRoom(profile, payload)  payload = { mode } (room:create shape);
+//     parent emits 'profile:set' THEN 'room:create' { mode }.
+//   onJoinRoom(profile, payload)    payload = { code } (room:join shape);
+//     parent emits 'profile:set' THEN 'room:join' { code }.
+//   statusText (string|null)        parent-driven status text — App routes
+//     room:error { reason } ('not-found' | 'full', handlers.js:1044,1068) to
+//     the lobby status as "Couldn't rejoin — room not found/full"
+//     (main.js:164-166); on change it overwrites the local status, mirroring
+//     the legacy single #lobby-status element written by both local actions
+//     and server handlers (lobby.js:58,241-254). null/undefined = no override.
+import { useEffect, useState } from 'react';
 import CountryPicker from './CountryPicker.jsx';
 
 // lobby.js:18-19 — persistence key + valid modes (A7).
@@ -33,6 +44,9 @@ const MODES = new Set(['sync', 'async']);
 
 // lobby.js:12 — accepted timer values.
 const TIMER_VALUES = new Set([30, 60, 90, 210, null]);
+
+// lobby.js:11 — room code shape: 5 chars, no O/0/I/1 (main.js:56 duplicates it).
+const CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 
 // lobby.js:21-28 loadMode — invalid/absent values fall back to 'sync'.
 function loadMode() {
@@ -53,13 +67,24 @@ function saveMode(mode) {
   }
 }
 
-export default function LobbyScreen({ onQuickMatch, onTimerChange }) {
+export default function LobbyScreen({
+  onQuickMatch, onTimerChange, onCreateRoom, onJoinRoom, statusText
+}) {
   // Legacy DOM state becomes React state: usernameInput (:40), selectedCode
   // (:54, now owned by CountryPicker's value prop), selectedMode (:51).
   const [username, setUsername] = useState('');
   const [countryCode, setCountryCode] = useState(null);
   const [selectedMode, setSelectedMode] = useState(loadMode);
   const [status, setStatus] = useState('');
+  // Step 14 — room-code input state (index.html:53).
+  const [roomCode, setRoomCode] = useState('');
+
+  // Parent-driven status (A10 — App owns the socket and routes room:error
+  // etc. here): when statusText changes it overwrites the local status,
+  // mirroring legacy setStatus on the shared #lobby-status element.
+  useEffect(() => {
+    if (statusText !== null && statusText !== undefined) setStatus(statusText);
+  }, [statusText]);
 
   // validateProfile — lobby.js:134-149, transcribed with NO logic change.
   const validateProfile = () => {
@@ -87,6 +112,30 @@ export default function LobbyScreen({ onQuickMatch, onTimerChange }) {
     if (!profile) return;
     setStatus('Matching…');
     if (onQuickMatch) onQuickMatch(profile, { mode: selectedMode });
+  };
+
+  // Room create click — lobby.js:166-171: validate, status, then the
+  // profile:set-then-room:create sequence (onCreateRoom parent contract).
+  const handleCreateRoom = () => {
+    const profile = validateProfile();
+    if (!profile) return;
+    setStatus('Creating room…');
+    if (onCreateRoom) onCreateRoom(profile, { mode: selectedMode });
+  };
+
+  // Room join click — lobby.js:173-183: validate profile, trim+uppercase the
+  // code, CODE_RE gate with legacy message, status, then the
+  // profile:set-then-room:join sequence (onJoinRoom parent contract).
+  const handleJoinRoom = () => {
+    const profile = validateProfile();
+    if (!profile) return;
+    const code = (roomCode ?? '').trim().toUpperCase();
+    if (!CODE_RE.test(code)) {
+      setStatus('Room code must be 5 characters (letters/digits, no O/0/I/1).');
+      return;
+    }
+    setStatus('Joining room…');
+    if (onJoinRoom) onJoinRoom(profile, { code });
   };
 
   // Mode select change — lobby.js:212-217: re-sync invalid values to 'sync',
@@ -148,6 +197,30 @@ export default function LobbyScreen({ onQuickMatch, onTimerChange }) {
       <button id="quick-match" type="button" onClick={handleQuickMatch}>
         Quick match
       </button>
+
+      {/* index.html:48-56 — room forms (step 14) */}
+      <div className="room-ui">
+        <button id="room-create" type="button" onClick={handleCreateRoom}>
+          Create room
+        </button>
+        <div className="join-row">
+          <button id="room-join" type="button" onClick={handleJoinRoom}>
+            Join room
+          </button>
+          <label htmlFor="room-code">Room code</label>
+          {/* index.html:53-54 — maxlength 5 + autocapitalize characters */}
+          <input
+            id="room-code"
+            type="text"
+            maxLength={5}
+            autocapitalize="characters"
+            placeholder="ABC12"
+            autoComplete="off"
+            value={roomCode}
+            onChange={(ev) => setRoomCode(ev.target.value)}
+          />
+        </div>
+      </div>
 
       {/* index.html:58 */}
       <p id="lobby-status" role="status" aria-live="polite">{status}</p>
