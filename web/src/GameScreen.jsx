@@ -2,7 +2,10 @@
 // Store wiring + display elements: round / timer / role badge / chips /
 // winner-marking / scores / feed markup. Step 10 appends interaction.
 // Step 10b (part 2b): countdown TICK lifecycle (view-owned interval) +
-// focusGuessInput port wiring.
+// focusGuessInput port wiring. Step 16: pause/resume room lifecycle —
+// `paused` read from the snapshot (core-owned flag, never re-derived);
+// controls gate through the shipped derived flags; the countdown
+// freeze/resume rides the step-10 prevDeadlineRef edge logic unchanged.
 //
 // Store wiring (A9): useSyncExternalStore over the core's own
 // subscribe/getState. Handle shape per web/src/game-client.js:185-198 —
@@ -28,7 +31,10 @@ export function GameScreen({ client }) {
 
   // Inline snapshot reads — recomputed EVERY render, never latched.
   // Field names per the step-9a spec (round / deadline / role / word).
-  const { round, deadline, role, word } = state;
+  // `paused` is CORE-OWNED (reduce.js room:paused/game:resumed set it;
+  // the snapshot ships it verbatim) — read here, NEVER re-derived in
+  // the view (step 16).
+  const { round, deadline, role, word, paused } = state;
 
   // Timer: pure snapshot read of deadline.endsAt vs now (doc 04:225 —
   // countdown is data, the view ticks). deadline (or endsAt) null →
@@ -179,8 +185,28 @@ export function GameScreen({ client }) {
     setGuessValue('');
   }
 
+  // === step 16 — pause/resume room lifecycle (NO new code paths) ===
+  // Pause (core room:paused, game.js:603-610): the reducer sets
+  // paused=true and stops the countdown (turnEndsAt=null, game.js:605),
+  // so deadline.endsAt goes number→null — the step-10 edge effect above
+  // tears the interval down (frozen), and the shipped derived flags fold
+  // !paused: guessInputEnabled false → guess input disabled (game.js:608)
+  // and showGiveup false → giveup unavailable (game.js:609). Resume
+  // (core game:resumed, game.js:618-658): paused=false + endsAt restored
+  // from the payload → the SAME flags re-enable EXACTLY those controls,
+  // role-aware for free (a resumed drawer's input stays disabled —
+  // 15b/game.js:623), and the null→number edge restarts the interval
+  // per the snapshot deadline (game.js:648-649). The paused state itself
+  // renders through data-paused below; feed notes ("Paused — …" /
+  // "Resumed — …") arrive via the core feed port and render through
+  // client.feed.getLines() above — the view never pushes them (no
+  // double-write).
   return (
-    <div className="game-screen" data-testid="game-screen">
+    <div
+      className="game-screen"
+      data-testid="game-screen"
+      data-paused={paused ? 'true' : 'false'}
+    >
       {/* a. ROUND counter */}
       <div className="gs-round" data-testid="gs-round">
         Round {round}
