@@ -168,23 +168,30 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app-root">
+    // Legacy page shell (public/index.html:13-16): <main> is the page wrapper;
+    // the lobby section carries #screen-lobby + the h1#lobby-title that
+    // app.css scopes (app.css:47-53, 83-87). The game branch render is
+    // untouched — its section shell is the F5 step.
+    <main>
       {view === 'game' ? (
         <GameScreen client={clientRef.current} />
       ) : (
-        <LobbyScreen
-          onQuickMatch={handleQuickMatch}
-          onTimerChange={handleTimerChange}
-          onCreateRoom={handleCreateRoom}
-          onJoinRoom={handleJoinRoom}
-          statusText={statusText}
-        />
+        <section id="screen-lobby" aria-labelledby="lobby-title">
+          <h1 id="lobby-title">draw-by</h1>
+          <LobbyScreen
+            onQuickMatch={handleQuickMatch}
+            onTimerChange={handleTimerChange}
+            onCreateRoom={handleCreateRoom}
+            onJoinRoom={handleJoinRoom}
+            statusText={statusText}
+          />
+        </section>
       )}
       {toast && (
         <div className="toast" role="status">
           {toast}
         </div>
       )}
-    </div>
+    </main>
   );
 }

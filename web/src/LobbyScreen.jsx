@@ -159,8 +159,9 @@ export default function LobbyScreen({
     );
   };
 
+  // index.html:18 — legacy card; app.css:89-116 scopes label/input/select.
   return (
-    <div className="lobby">
+    <div className="lobby-panel">
       {/* index.html:20-29 — username row + country widget */}
       <div className="username-row">
         <input
