@@ -56,7 +56,7 @@ export function GameScreen({ client }) {
   // A9: the core IS the store — subscribe/getState come straight off the
   // handle. Both references are stable per client (created once by
   // mount()), which useSyncExternalStore requires.
-  const state = useSyncExternalStore(client.core.subscribe, client.core.getState);
+  const state = useSyncExternalStore(client.core.subscribe, client.getStableState);
 
   // Inline snapshot reads — recomputed EVERY render, never latched.
   // Field names per the step-9a spec (round / deadline / role / word).

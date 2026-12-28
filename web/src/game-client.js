@@ -92,6 +92,7 @@ function createFeedBuffer() {
  *
  * @returns {{
  *   core: object,
+ *   getStableState: () => object,
  *   feed: { push: (text: string) => void,
  *           subscribe: (listener: (text: string) => void) => () => void,
  *           getLines: () => string[] },
@@ -129,6 +130,33 @@ export function createGameClient() {
     // (shared/game-core/index.js:132); inject via ports if deterministic
     // tests ever need it.
   });
+
+  // --- view-side snapshot cache (doc 08 §3 option B — fix F4) --------------
+  // The core's getState() returns a FRESH deep-frozen snapshot on every call
+  // (shared/game-core/index.js:139-141 — takeSnapshot rebuilds + freezes each
+  // time; the core is LOCKED, so the cache lives here in the adapter).
+  // useSyncExternalStore compares snapshots with Object.is and re-renders on
+  // every "change": an uncached getSnapshot loops into "Maximum update depth
+  // exceeded" → root unmount → blank page (doc 08 §1). This wrapper is
+  // INSTANCE-SCOPED — a closure per createGameClient call: App creates /
+  // disposes one client per game session, so a module-global cache would
+  // leak the previous session's snapshot. Logic: JSON-compare each fresh
+  // snapshot against the last returned one — equal → return the cached
+  // reference (stable identity, no re-render); else store + return the fresh
+  // one. Snapshots are small, deep-frozen, JSON-safe plain data, and the
+  // core itself uses the same JSON compare as its change detector
+  // (index.js:99-101), so the comparison is exact. `subscribe` stays the
+  // core's own stable closure (index.js:148-156) — GameScreen passes it
+  // through untouched.
+  let cachedSnapshot = null;
+  function getStableState() {
+    const fresh = core.getState();
+    if (cachedSnapshot !== null && JSON.stringify(fresh) === JSON.stringify(cachedSnapshot)) {
+      return cachedSnapshot;
+    }
+    cachedSnapshot = fresh;
+    return fresh;
+  }
 
   // --- the 11 contract-event registrations (doc 04 §1.2) -----------------
   // Explicit one-per-line bindings mirroring the old client's initGame
@@ -187,6 +215,11 @@ export function createGameClient() {
     // (shared/game-core/index.js:191-203). The React view layer drives
     // rendering from core.subscribe(snapshot) (useSyncExternalStore, A9).
     core,
+    // Cached getState wrapper for useSyncExternalStore (fix F4, doc 08 §3
+    // option B): stable reference identity between real state changes,
+    // fresh object on every change. The raw core.getState would loop
+    // (doc 08 §1); GameScreen pairs this with core.subscribe.
+    getStableState,
     feed: feedBuffer,
     setFocusGuessHandler(fn) {
       focusGuessHandler = typeof fn === 'function' ? fn : null;
