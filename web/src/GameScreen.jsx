@@ -1,6 +1,8 @@
 // web/src/GameScreen.jsx — PLAN-react-port step 9a (part 1a) + 9b.
 // Store wiring + display elements: round / timer / role badge / chips /
 // winner-marking / scores / feed markup. Step 10 appends interaction.
+// Step 10b (part 2b): countdown TICK lifecycle (view-owned interval) +
+// focusGuessInput port wiring.
 //
 // Store wiring (A9): useSyncExternalStore over the core's own
 // subscribe/getState. Handle shape per web/src/game-client.js:185-198 —
@@ -35,6 +37,66 @@ export function GameScreen({ client }) {
   const remainingSec =
     endsAt != null ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : null;
   const timerText = remainingSec != null ? `${remainingSec}s` : null;
+
+  // === step 10b (A) — countdown TICK lifecycle (transcribed from
+  // public/js/game.js:191-206 startCountdown) ===
+  // Countdown is DATA: the core owns `deadline`; the view owns the
+  // interval. Rules (design doc 05 §4.3): NO persistent tick, NO
+  // mount-start interval — the interval starts ONLY on the deadline
+  // null→number edge, detected via prevDeadlineRef (same pattern as
+  // prevTokensRef below: only the previous value is remembered for the
+  // edge check — no latched display value). The tick body checks
+  // remaining = endsAt - Date.now(); when remaining <= 0 it clears the
+  // interval (game.js:202 semantics — the core then clears deadline on
+  // its own events). Stops on turn:end / game:end / submit: those
+  // surface here as deadline → null (the core cleared it) and the stop
+  // branch tears the interval down. forceTick (useReducer counter — same
+  // pattern as forceFeed) re-renders so the ALREADY-RENDERED timer text
+  // (deadline-based, step 9a) re-reads Date.now() every tick; no change
+  // to the timer-text render logic itself. Dep is the primitive endsAt,
+  // so unrelated snapshot churn never disturbs a running interval.
+  const countdownTimerRef = useRef(null);
+  const prevDeadlineRef = useRef(null);
+  const [, forceTick] = useReducer((n) => n + 1, 0);
+
+  useEffect(() => {
+    const prevEndsAt = prevDeadlineRef.current;
+    prevDeadlineRef.current = endsAt;
+
+    // Stop any running interval: deadline → null (turn:end / game:end /
+    // submit — the core cleared it) or a re-run/unmount.
+    if (countdownTimerRef.current != null) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+
+    // Start ONLY on the null → number edge (game.js:191 startCountdown).
+    if (prevEndsAt == null && endsAt != null) {
+      const turnEndsAt = endsAt;
+      const tick = () => {
+        const remainingMs = turnEndsAt - Date.now();
+        if (remainingMs <= 0) {
+          // Expired (game.js:202): stop the interval; the core clears
+          // deadline on its own events.
+          if (countdownTimerRef.current != null) {
+            clearInterval(countdownTimerRef.current);
+            countdownTimerRef.current = null;
+          }
+          return;
+        }
+        forceTick();
+      };
+      tick();
+      countdownTimerRef.current = setInterval(tick, 250);
+    }
+
+    return () => {
+      if (countdownTimerRef.current != null) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+      }
+    };
+  }, [endsAt]);
 
   // === step 9b (part 1b) derived values — same inline-every-render rule ===
   // Chip/winner/score fields per the core snapshot contract: players
@@ -87,6 +149,20 @@ export function GameScreen({ client }) {
       canvasRef.current?.renderSegments(segments),
     );
     return () => client.setRenderSegmentsHandler(null);
+  }, [client]);
+
+  // === step 10b (B) — focusGuessInput port ===
+  // Ref to the guess <input> below. The core's focusGuessInput port
+  // (game-client.js setFocusGuessHandler — the core optional-chains the
+  // registered handler at game-client.js:98,120-122) decides WHEN to
+  // focus (startRound optimistic focus, seal-resume); the view owns HOW
+  // (inputRef.current?.focus()). This replaces the legacy guessInput.focus()
+  // call sites (game.js:251, 463). Register on mount, unregister on
+  // cleanup — same pattern as the renderSegments handler above.
+  const inputRef = useRef(null);
+  useEffect(() => {
+    client.setFocusGuessHandler(() => inputRef.current?.focus());
+    return () => client.setFocusGuessHandler(null);
   }, [client]);
 
   // Guess submit: preventDefault, then MIRROR the core's guard — phase
@@ -187,6 +263,7 @@ export function GameScreen({ client }) {
           onSubmit={handleGuessSubmit}
         >
           <input
+            ref={inputRef}
             type="text"
             data-testid="gs-guess-input"
             value={guessValue}
