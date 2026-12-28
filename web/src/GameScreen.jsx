@@ -15,7 +15,8 @@
 // Derived values are re-derived from the snapshot inline every render
 // (research doc 04 §3.5) — never latched; no local state or memo hooks.
 
-import { useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import DrawCanvas from './DrawCanvas';
 
 export function GameScreen({ client }) {
   // A9: the core IS the store — subscribe/getState come straight off the
@@ -69,6 +70,38 @@ export function GameScreen({ client }) {
   // (legacy: higher score wins; tie → no marking, game.js:688-692).
   const markedUsername =
     turnTokenChanged && !winnerChanged ? null : winnerUsername;
+
+  // === step 10a (part 2a) — interaction-layer state + wiring ===
+  // Guess input value: VIEW-OWNED state (display text only — NOT a derived
+  // flag, so it never conflicts with the inline-re-derive rule).
+  const [guessValue, setGuessValue] = useState('');
+
+  // Canvas imperative handle: DrawCanvas's useImperativeHandle exposes
+  // renderSegments(segments); the core replays stored segments through it.
+  const canvasRef = useRef(null);
+
+  // Register the core's renderSegments handler against the mounted canvas
+  // (game-client.js setRenderSegmentsHandler); unregister on cleanup.
+  useEffect(() => {
+    client.setRenderSegmentsHandler((segments) =>
+      canvasRef.current?.renderSegments(segments),
+    );
+    return () => client.setRenderSegmentsHandler(null);
+  }, [client]);
+
+  // Guess submit: preventDefault, then MIRROR the core's guard — phase
+  // 'guessing' without guessStarted → the core would reject, so return
+  // WITHOUT clearing (watchlist (f): old text must survive a guard failure).
+  // Empty/whitespace-only → no send. sendGuess() returns undefined, so
+  // passing the mirror check IS the pass signal → clear only after it.
+  function handleGuessSubmit(e) {
+    e.preventDefault();
+    if (state.async?.phase === 'guessing' && !state.async.guessStarted) return;
+    const normalized = guessValue.trim().toLowerCase();
+    if (!normalized) return;
+    client.core.sendGuess(guessValue);
+    setGuessValue('');
+  }
 
   return (
     <div className="game-screen" data-testid="game-screen">
@@ -126,8 +159,100 @@ export function GameScreen({ client }) {
         ))}
       </ul>
 
-      {/* === SEAM step 10 — interaction (guess input, buttons, canvas
-             wiring) is appended HERE (markup intentionally not stubbed) === */}
+      {/* === SEAM step 10 — interaction (FILLED in 10a: canvas wiring,
+             guess form, action buttons, banner + next-round) === */}
+
+      {/* f. DRAW CANVAS — imperative mount; canDraw mirrors the game.js:112
+             role guard (the core ALSO guards legality). Outbound segments
+             {x,y,last,color,size} pass straight into the guarded core
+             actions; inbound replay arrives via the renderSegments handler
+             registered above. */}
+      <DrawCanvas
+        ref={canvasRef}
+        canDraw={role === 'drawer'}
+        onStrokeStart={(seg) => client.core.beginStroke(seg)}
+        onStrokeMove={(seg) => client.core.moveStroke(seg)}
+        onStrokeEnd={() => client.core.endStroke()}
+      />
+
+      {/* g. GUESS FORM — rendered only when the snapshot says
+             guessFormVisible; input gated by guessInputEnabled (both
+             re-derived EVERY render, never latched). Value is view-owned
+             (guessValue above); submit mirrors the core guard before
+             sending — see handleGuessSubmit. */}
+      {state.guessFormVisible ? (
+        <form
+          className="gs-guess-form"
+          data-testid="gs-guess-form"
+          onSubmit={handleGuessSubmit}
+        >
+          <input
+            type="text"
+            data-testid="gs-guess-input"
+            value={guessValue}
+            onChange={(e) => setGuessValue(e.target.value)}
+            disabled={!state.guessInputEnabled}
+            autoComplete="off"
+          />
+          <button type="submit" data-testid="gs-guess-send">
+            Send
+          </button>
+        </form>
+      ) : null}
+
+      {/* h. ACTION BUTTONS — visibility re-derived from the snapshot flags
+             every render (showStartRoundBtn / showSubmitBtn / showGiveup);
+             never latched. Each onClick delegates to the guarded core
+             action (the core re-guards and notifies the snapshot). */}
+      <div className="gs-actions" data-testid="gs-actions">
+        {state.showStartRoundBtn ? (
+          <button
+            type="button"
+            data-testid="gs-start-round"
+            onClick={() => client.core.startRound()}
+          >
+            Start round
+          </button>
+        ) : null}
+        {state.showSubmitBtn ? (
+          <button
+            type="button"
+            data-testid="gs-submit"
+            onClick={() => client.core.submitDrawing()}
+          >
+            Submit
+          </button>
+        ) : null}
+        {state.showGiveup ? (
+          <button
+            type="button"
+            data-testid="gs-giveup"
+            onClick={() => client.core.giveUp()}
+          >
+            Give up
+          </button>
+        ) : null}
+      </div>
+
+      {/* i. BANNER + NEXT-ROUND — banner text renders while the snapshot
+             banner is non-null. Next-round button visible ONLY when
+             banner.kind === 'round' ('final' → none); disabled + 'Waiting…'
+             while nextRoundVotePending (re-derived every render). */}
+      {state.banner ? (
+        <div className="gs-banner" data-testid="gs-banner">
+          {state.banner.text}
+        </div>
+      ) : null}
+      {state.banner?.kind === 'round' ? (
+        <button
+          type="button"
+          data-testid="gs-next-round"
+          disabled={state.nextRoundVotePending}
+          onClick={() => client.core.voteNextRound()}
+        >
+          {state.nextRoundVotePending ? 'Waiting…' : 'Next round'}
+        </button>
+      ) : null}
     </div>
   );
 }
