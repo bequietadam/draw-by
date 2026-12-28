@@ -1,12 +1,12 @@
-// App.jsx — sync-scoped app shell (PLAN-react-mvp step 11).
+// App.jsx — sync-scoped app shell (PLAN-react-mvp step 11; rooms wiring step 15).
 //
-// Owns EXACTLY 5 socket events (the non-game owner map): paired, room:created,
-// game:left, timer:error, profile:error. Every other game:* event flows through
-// game-client (A10); game:resumed is async scope (Phase C) — never registered here.
-// Screen state machine: view-local 'lobby' | 'game'.
+// Owns EXACTLY 6 socket events (the non-game owner map): paired, room:created,
+// room:error, game:left, timer:error, profile:error. Every other game:* event
+// flows through game-client (A10); game:resumed is async scope (Phase C) —
+// never registered here. Screen state machine: view-local 'lobby' | 'game'.
 //
-// Deferred (NOT this step): URL room-code sync + react-router (A8) land in
-// Phase B step 15.
+// URL room-code sync landed in step 15 (A8): URLSearchParams +
+// history.replaceState — NO react-router, ever.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import socket from './socket.js';
@@ -16,11 +16,23 @@ import { GameScreen } from './GameScreen';
 
 const TOAST_MS = 4000; // main.js:151 — quit toast auto-dismiss ~4s
 
+// Deep-link room-code shape (main.js:61 — CODE_RE is module-private there, so
+// duplicated): 5 chars from the unambiguous alphabet (A5).
+const CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
+
 export default function App() {
   const [view, setView] = useState('lobby'); // 'lobby' | 'game'
   const [toast, setToast] = useState(null);
+  const [statusText, setStatusText] = useState(null); // room:error → lobby status (step 15)
   const clientRef = useRef(null);
   const toastTimerRef = useRef(null);
+
+  // Deep-link ?room=CODE (main.js:61-63 verbatim): validate the param once at
+  // mount; the one-shot auto-rejoin it queues lives in the effect below (A5).
+  const [urlRoomCode] = useState(() => {
+    const param = new URLSearchParams(window.location.search).get('room');
+    return param && CODE_RE.test(param) ? param : null;
+  });
 
   const showToast = useCallback((text) => {
     setToast(text);
@@ -38,15 +50,30 @@ export default function App() {
 
   useEffect(() => {
     // paired → create the game client and switch to the game screen.
-    // (URL sync + player chips are deferred/out of scope here.)
-    const onPaired = () => {
+    // A5 URL sync (main.js:92-94): `paired` carries the room code — reflect it
+    // in the URL via replaceState (no history entry: back/forward never
+    // re-triggers a rejoin). Player chips stay out of scope (sync scope).
+    const onPaired = (payload) => {
+      if (payload?.code) {
+        history.replaceState(null, '', `/?room=${encodeURIComponent(payload.code)}`);
+      }
       disposeClient(); // safety: never leave a stale client behind
       clientRef.current = createGameClient();
       setView('game');
     };
 
-    // room:created → no-op placeholder (Phase B step 15 surfaces the room code).
-    const onRoomCreated = () => {};
+    // room:created → switch to the game screen carrying the room code (step 15):
+    // same replaceState sync as paired (main.js:92-94 pattern), plus the client,
+    // so the game screen mounts with its client intact (A10 invariant).
+    const onRoomCreated = (payload) => {
+      const code = payload?.code ?? null;
+      if (code) {
+        history.replaceState(null, '', `/?room=${encodeURIComponent(code)}`);
+      }
+      disposeClient(); // safety: never leave a stale client behind
+      clientRef.current = createGameClient();
+      setView('game');
+    };
 
     // game:left → opponent hit Home (transcribes main.js:144-153): dispose the
     // client, return to the lobby, and show the quit toast carrying the leaver's
@@ -68,22 +95,47 @@ export default function App() {
       showToast('Profile error — please check your profile and retry.');
     };
 
+    // room:error → lobby status (step 15; main.js:165-166): the rejoin attempt
+    // failed. FIXED legacy text — payload {reason:'not-found'|'full'}
+    // (handlers.js:1044,1068) is not differentiated in the status line,
+    // mirroring the legacy handler (which ignores its payload too).
+    const onRoomError = () => {
+      setStatusText("Couldn't rejoin — room not found/full");
+    };
+
+    // Deep-link auto-rejoin (main.js:74-79): the FIRST 'connect' status queues
+    // EXACTLY ONE room:join {code} (A5 — socket.io orders per connection, so
+    // the server resolves identity before the join). socket.js is the raw
+    // socket.io-client singleton → native 'connect' event (the dev coverage
+    // guard only fires on incoming server packets, so this is warning-free).
+    let autoJoinEmitted = false;
+    const onConnect = () => {
+      if (urlRoomCode && !autoJoinEmitted) {
+        autoJoinEmitted = true;
+        socket.emit('room:join', { code: urlRoomCode });
+      }
+    };
+
     socket.on('paired', onPaired);
     socket.on('room:created', onRoomCreated);
+    socket.on('room:error', onRoomError);
     socket.on('game:left', onGameLeft);
     socket.on('timer:error', onTimerError);
     socket.on('profile:error', onProfileError);
+    socket.on('connect', onConnect);
 
     return () => {
       socket.off('paired', onPaired);
       socket.off('room:created', onRoomCreated);
+      socket.off('room:error', onRoomError);
       socket.off('game:left', onGameLeft);
       socket.off('timer:error', onTimerError);
       socket.off('profile:error', onProfileError);
+      socket.off('connect', onConnect);
       clearTimeout(toastTimerRef.current);
       disposeClient(); // A10: dispose on unmount
     };
-  }, [disposeClient, showToast]);
+  }, [disposeClient, showToast, urlRoomCode]);
 
   // onQuickMatch: LobbyScreen already emits profile:set + match:quick internally;
   // the App-side handler is a no-op placeholder.
@@ -93,6 +145,22 @@ export default function App() {
   // (legacy timer logic lives in lobby.js) → no-op per spec.
   const handleTimerChange = useCallback(() => {}, []);
 
+  // onCreateRoom(profile, {mode}) — LobbyScreen (step 14) owns the form; the
+  // WIRE lives here (A10): profile:set THEN room:create {mode}, in that exact
+  // order. A fresh attempt supersedes a stale room:error status.
+  const handleCreateRoom = useCallback((profile, { mode } = {}) => {
+    setStatusText(null);
+    socket.emit('profile:set', profile);
+    socket.emit('room:create', { mode });
+  }, []);
+
+  // onJoinRoom(profile, {code}) — same pattern: profile:set THEN room:join {code}.
+  const handleJoinRoom = useCallback((profile, { code } = {}) => {
+    setStatusText(null);
+    socket.emit('profile:set', profile);
+    socket.emit('room:join', { code });
+  }, []);
+
   return (
     <div className="app-root">
       {view === 'game' ? (
@@ -101,6 +169,9 @@ export default function App() {
         <LobbyScreen
           onQuickMatch={handleQuickMatch}
           onTimerChange={handleTimerChange}
+          onCreateRoom={handleCreateRoom}
+          onJoinRoom={handleJoinRoom}
+          statusText={statusText}
         />
       )}
       {toast && (
