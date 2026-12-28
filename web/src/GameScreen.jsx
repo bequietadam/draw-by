@@ -1,7 +1,6 @@
-// web/src/GameScreen.jsx — PLAN-react-port step 9a (part 1a).
-// SKELETON ONLY: store wiring + three display elements (round / timer /
-// role badge). NO chips / winner-marking / scores / feed markup yet —
-// step 9b APPENDS those to this file; step 10 appends interaction.
+// web/src/GameScreen.jsx — PLAN-react-port step 9a (part 1a) + 9b.
+// Store wiring + display elements: round / timer / role badge / chips /
+// winner-marking / scores / feed markup. Step 10 appends interaction.
 //
 // Store wiring (A9): useSyncExternalStore over the core's own
 // subscribe/getState. Handle shape per web/src/game-client.js:185-198 —
@@ -16,7 +15,7 @@
 // Derived values are re-derived from the snapshot inline every render
 // (research doc 04 §3.5) — never latched; no local state or memo hooks.
 
-import { useSyncExternalStore, useRef } from 'react';
+import { useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
 
 export function GameScreen({ client }) {
   // A9: the core IS the store — subscribe/getState come straight off the
@@ -38,11 +37,20 @@ export function GameScreen({ client }) {
 
   // === step 9b (part 1b) derived values — same inline-every-render rule ===
   // Chip/winner/score fields per the core snapshot contract: players
-  // [{username, score}], winnerUsername, turnToken; feed buffer (core owns
-  // the text — the view never writes feed entries).
-  const { players, winnerUsername, turnToken, feed } = state;
+  // [{username, score}], winnerUsername, turnToken. The feed is NOT on the
+  // snapshot — it lives on the client handle as a subscribeable buffer
+  // (web/src/game-client.js:50-102), consumed below.
+  const { players, winnerUsername, turnToken } = state;
   const playerList = Array.isArray(players) ? players : [];
-  const feedEntries = Array.isArray(feed) ? feed : [];
+
+  // Feed re-render trigger: subscribe to the client's feed buffer and bump
+  // a reducer counter on every push; render client.feed.getLines() at render
+  // time (single source of truth — no local copy of the lines). Not
+  // useSyncExternalStore: getLines() returns a fresh array each call, so
+  // Object.is would never stabilize. The buffer is core-owned; the view
+  // never writes feed text.
+  const [, forceFeed] = useReducer((n) => n + 1, 0);
+  useEffect(() => client.feed.subscribe(() => forceFeed()), [client]);
 
   // Winner-marking lifecycle (transcribed from the legacy turn:end handler,
   // public/js/game.js:660-694, plus the turn:start clear): chips CLEAR when
@@ -105,12 +113,13 @@ export function GameScreen({ client }) {
         ))}
       </ul>
 
-      {/* e. FEED — rendered from the snapshot's feed buffer. Core owns the
-             text (no double-write): the view never pushes/rewrites feed
-             entries (legacy pushFeed, game.js:665-671 — entries arrive in
-             the buffer already formatted). */}
+      {/* e. FEED — rendered from client.feed.getLines() (the buffer lives
+             on the client handle, not the snapshot). Core-owned text
+             (no double-write): the view never pushes/rewrites feed entries
+             (legacy pushFeed, game.js:665-671 — entries arrive in the
+             buffer already formatted). */}
       <ul className="gs-feed" data-testid="gs-feed">
-        {feedEntries.map((entry, i) => (
+        {client.feed.getLines().map((entry, i) => (
           <li className="gs-feed-item" data-testid="gs-feed-item" key={i}>
             {entry}
           </li>
