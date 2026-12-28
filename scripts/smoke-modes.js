@@ -9,7 +9,7 @@
 //   C. async-from-match-time proof (X8): the drawer bot (role read from
 //      turn:start — SMOKE SEAT RULE: the first drawer is RANDOM per game and
 //      alternates each round, so NEVER hardcode a seat) strokes via
-//      game:draw (recorded under <code>:rec, NO live game:stroke echo — the
+//      game:stroke (recorded under <code>:rec, NO live game:stroke echo — the
 //      async-only gate), then game:submit seals the round → the guesser bot
 //      receives the targeted `room:updated {phase:'guessing', segments[]}`
 //      seal. No conversion is involved (A6: the old 9b branch is gone).
@@ -325,7 +325,7 @@ async function drawStrokes(bot, count) {
   for (let i = 0; i < count; i += 1) {
     const x = Number((0.2 + 0.6 * ((i % 7) / 6)).toFixed(3))
     const y = Number((0.5 + 0.3 * Math.sin(i * 0.9)).toFixed(3))
-    bot.socket.emit('game:draw', { x, y, last, color: '#123456', size: 3 })
+    bot.socket.emit('game:stroke', { x, y, last, color: '#123456', size: 3 })
     last = { x, y }
     await sleep(STROKE_SPACING_MS)
   }

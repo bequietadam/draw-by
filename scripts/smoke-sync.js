@@ -9,7 +9,7 @@
 //   - pairing succeeds (match:quick -> `paired` for both bots)
 //   - game starts: turn:start carries the word for the drawer ONLY
 //     (guesser copy has no `word` key and never contains the word string)
-//   - drawer strokes via game:draw relay as game:stroke to the guesser
+//   - drawer strokes via game:stroke relay as game:stroke to the guesser
 //   - wrong guess relays `game:guess {correct:false}` (no state change);
 //     a correct guess relays `correct:true` and scores the turn timer's
 //     REMAINING seconds — proven per turn via `turn:end {points, score}`
@@ -327,9 +327,9 @@ async function main() {
 
     word = dTs.word
 
-    // 6a. first turn: stroke relay proof (game:draw -> game:stroke)
+    // 6a. first turn: stroke relay proof (game:stroke -> game:stroke)
     if (turnsPlayed === 1) {
-      drawerBot.socket.emit('game:draw', { x: 0.25, y: 0.75, last: null, color: '#123456', size: 4 })
+      drawerBot.socket.emit('game:stroke', { x: 0.25, y: 0.75, last: null, color: '#123456', size: 4 })
       const s1 = await waitFor(
         guesserBot,
         'game:stroke',
@@ -344,7 +344,7 @@ async function main() {
         'stroke relay 1'
       )
       check('stroke relay: guesser received drawer stroke 1 (from=drawer, fields intact)', !!s1)
-      drawerBot.socket.emit('game:draw', {
+      drawerBot.socket.emit('game:stroke', {
         x: 0.5,
         y: 0.5,
         last: { x: 0.25, y: 0.75 },

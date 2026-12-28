@@ -20,7 +20,7 @@
 //     convenience defaulting to true).
 //   - onStrokeStart/onStrokeMove/onStrokeEnd are the outbound seam; stroke
 //     emission to the core is a LATER step's wiring (GameScreen/App). The
-//     callbacks receive the exact game:draw segment payload
+//     callbacks receive the exact game:stroke segment payload
 //     {x, y, last, color, size} (game.js:119, 127).
 //
 // IMPERATIVE HANDLE (doc 04 §2.3 renderSegments seam; later step registers

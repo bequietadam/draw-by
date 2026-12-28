@@ -116,7 +116,7 @@ export function initGame(net, { onGameEnd } = {}) {
     const { x, y } = toCanvasCoords(e);
     lastPoint = { x, y };
     const { color, size } = currentBrush();
-    net.emit('game:draw', { x, y, last: null, color, size });
+    net.emit('game:stroke', { x, y, last: null, color, size });
   });
 
   canvas?.addEventListener('pointermove', (e) => {
@@ -124,7 +124,7 @@ export function initGame(net, { onGameEnd } = {}) {
     e.preventDefault();
     const { x, y } = toCanvasCoords(e);
     const { color, size } = currentBrush();
-    net.emit('game:draw', { x, y, last: lastPoint, color, size });
+    net.emit('game:stroke', { x, y, last: lastPoint, color, size });
     lastPoint = { x, y };
   });
 
@@ -598,7 +598,7 @@ export function initGame(net, { onGameEnd } = {}) {
   // room:paused {code, username} (server → the REMAINING player when the sync
   // counterpart disconnects, X1): FREEZE the UI — feed note, countdown stopped
   // + timer cleared (∞ display), inputs disabled. The canvas is left as-is:
-  // the server rejects game:draw/game:guess while paused (X4) and the resume
+  // the server rejects game:stroke/game:guess while paused (X4) and the resume
   // replay rebuilds the drawing from the cumulative `:rec` recording.
   net.on('room:paused', (payload = {}) => {
     pushFeed(`Paused — ${payload.username ?? 'the other player'} disconnected…`);

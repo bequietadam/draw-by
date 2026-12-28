@@ -4,7 +4,7 @@
 // 17) maps the locked Cross-step contract directly:
 //   inbound:  paired, room:created, turn:start, game:stroke, game:guess,
 //             turn:end, game:end, timer:error, profile:error
-//   outbound: profile:set, match:quick, room:create, room:join, game:draw,
+//   outbound: profile:set, match:quick, room:create, room:join, game:stroke,
 //             game:guess, timer:set, game:giveup, player:identify
 // The only listeners in this file are the socket.io lifecycle events required
 // by the step goal: connect / disconnect / connect_error.

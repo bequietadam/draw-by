@@ -19,7 +19,7 @@
 //       (startGame 8b branch, X8 — asyncRooms-marked, no GameRoom, no
 //       conversion ever runs).
 //     - drawerBot draws ALL strokes — every tap is recorded under <code>:rec
-//       by the async game:draw gate AND echoed back to the DRAWER only
+//       by the async game:stroke gate AND echoed back to the DRAWER only
 //       (step 15a sender-only game:stroke echo — the async drawer's own
 //       canvas feedback; the guesser still receives ZERO live echoes and
 //       sees the strokes via the seal's room:updated / snapshot `segments`).
@@ -338,7 +338,7 @@ async function teardown(runBots) {
 }
 
 // A handful of light taps (~70ms spacing; rate-limiter friendly). Explicit-async:
-// EVERY tap is recorded under <code>:rec by the async game:draw gate — async
+// EVERY tap is recorded under <code>:rec by the async game:stroke gate — async
 // games have no live game:stroke relay to the guesser; the drawer gets a
 // sender-only echo (step 15a).
 async function drawStrokes(bot, count) {
@@ -346,7 +346,7 @@ async function drawStrokes(bot, count) {
   for (let i = 0; i < count; i += 1) {
     const x = Number((0.2 + 0.6 * ((i % 7) / 6)).toFixed(3))
     const y = Number((0.5 + 0.3 * Math.sin(i * 0.9)).toFixed(3))
-    bot.socket.emit('game:draw', { x, y, last, color: '#123456', size: 3 })
+    bot.socket.emit('game:stroke', { x, y, last, color: '#123456', size: 3 })
     last = { x, y }
     await sleep(STROKE_SPACING_MS)
   }
@@ -466,7 +466,7 @@ async function runGuessRound(io) {
   const guesserName = guesserBot.name // 'A' or 'B' — the reconnecting identity
   const guesserUsername = guesserBot.username
 
-  // ALL strokes ride the async game:draw gate — recorded under <code>:rec.
+  // ALL strokes ride the async game:stroke gate — recorded under <code>:rec.
   // The guesser stays ONLINE through the drawing phase (step 15a): the
   // drawer's own strokes echo back to the DRAWER only (sender-only), and the
   // guesser receives ZERO live game:stroke echoes. Seats are role-adaptive

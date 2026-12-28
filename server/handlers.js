@@ -21,7 +21,7 @@
 // rate-limit bans) and it does NOT count toward the rate-limit window.
 //
 // Step 7b (this file): full event wiring — profile / pairing / rooms / games.
-//   Inbound:  profile:set, match:quick, room:create, room:join, game:draw,
+//   Inbound:  profile:set, match:quick, room:create, room:join, game:stroke,
 //             game:guess, game:giveup, round:next, game:leave
 //             (plus 7a's timer:set, step 9's game:submit, step 16's
 //             game:startRound).
@@ -41,7 +41,7 @@
 //     A game uses ONE shared timer (locked assumption); when the two players'
 //     effective values differ, the SHORTER wins (null = Infinity), so the
 //     shared turn timer never outlasts either player's preference.
-//   - game:draw relay: `game:stroke {x, y, last, color, size, from}` is
+//   - game:stroke relay: `game:stroke {x, y, last, color, size, from}` is
 //     broadcast to BOTH players; `from` is the sender's socket.id (clients
 //     ignore their own strokes by id). Only the current drawer may draw;
 //     malformed payloads are ignored.
@@ -68,7 +68,7 @@
 //     REMAINING player's socket only — the leaver gets no emit. Payload:
 //     `{username}` (leaver's username from the profiles map, '' if unknown)
 //     so the remaining player's toast can name the quitter (polish step 3).
-//   - During the wait, game:draw / game:guess / game:giveup are IGNORED
+//   - During the wait, game:stroke / game:guess / game:giveup are IGNORED
 //     (assumption 9 — rules state has already advanced to the next round).
 //   - GameRoom gets advanceDelayMs from ROUND_ADVANCE_MS env (default 60000;
 //     non-finite/negative falls back) so smoke.mjs can exercise the wait.
@@ -82,7 +82,7 @@
 //     for live relay; identity-based re-keying is later steps' work
 //     (doc 01 §1.2, §5.2-4).
 //
-// Async-play (PLAN-async-play step 5): recording tap on game:draw.
+// Async-play (PLAN-async-play step 5): recording tap on game:stroke.
 //   - Minimal async marker: `asyncRooms` — a Set of room codes marked async
 //     (steps 6-10 mark rooms; EMPTY today, so the tap is INERT for sync
 //     rooms and the live relay path is byte-for-byte unchanged).
@@ -128,7 +128,7 @@
 //     the SAME timerSeconds; expiry = lose the round via the sweeper's
 //     auto-resolution. Sync games are untouched (unlimited giveup stays in
 //     game:giveup — game:submit returns early for them).
-//   - Carry-forward (8b flag): the `game:draw` fence `if (!entry?.room ...)`
+//   - Carry-forward (8b flag): the `game:stroke` fence `if (!entry?.room ...)`
 //     rejected async entries (entry.room === null), leaving `:rec` empty.
 //     Async-marked games now record segments under `code + ':rec'` exactly
 //     like sync rooms do (recordAsyncSegment, fenced to valid in-round
@@ -136,7 +136,7 @@
 //
 // Async-play (PLAN-async-play step 9b): room codes + segment recording.
 //   - startGame assigns a room code to EVERY game via ensureAsyncCode (quick-
-//     match games used to be code=null), and game:draw records segments under
+//     match games used to be code=null), and game:stroke records segments under
 //     `code + ':rec'` for ALL games (sync included) — additive AFTER the
 //     verbatim broadcast/relay, so the live path is byte-for-byte unchanged.
 //   - game-modes step 5 (A6): the 9b sync→async CONVERSION ON DISCONNECT IS
@@ -446,7 +446,7 @@ export function register(io, { now } = {}) {
   const games = new Map() // socket.id -> {room, players, code}
   // Async-play step 5: minimal async marker — Set of room codes marked async
   // (PLAN-async-play steps 6-10 mark rooms; empty today, so the recording
-  // tap in `game:draw` is INERT for sync rooms — doc 01 §2.1/§2.5).
+  // tap in `game:stroke` is INERT for sync rooms — doc 01 §2.1/§2.5).
   const asyncRooms = new Set()
   // Async-play step 3: persistent device identity (doc 01 §1.2, §5.2-4).
   // `player:identify` typically arrives BEFORE profile:set, so the deviceId
@@ -895,7 +895,7 @@ export function register(io, { now } = {}) {
       // socket (fresh id, same deviceId) missed every action handler's
       // `games.get(socket.id)` — the snapshot READ path worked (deviceId
       // scan in maybeSendSnapshot) but actions (game:submit / game:guess /
-      // game:startRound / game:draw) did not. On a deviceId match, move the
+      // game:startRound / game:stroke) did not. On a deviceId match, move the
       // entry under this socket's id, drop the stale key, and update the
       // players[] slot that held it (action auth compares players[] against
       // socket.id). Stale disconnects after re-keying are harmless: the old
@@ -1069,7 +1069,7 @@ export function register(io, { now } = {}) {
     })
 
     // ---- Step 7b: in-game relay ----
-    socket.on('game:draw', (payload = {}) => {
+    socket.on('game:stroke', (payload = {}) => {
       const entry = games.get(socket.id)
       if (!entry) return
       // Async-play step 9 (carry-forward from 8b): async entries have no
