@@ -24,6 +24,9 @@ export default function App() {
   const [view, setView] = useState('lobby'); // 'lobby' | 'game'
   const [toast, setToast] = useState(null);
   const [statusText, setStatusText] = useState(null); // room:error → lobby status (step 15)
+  // round-2 FIX-join (doc 10 §3 Fix 2): creator waiting overlay — set at
+  // room:created, cleared at paired/onGameLeft/Home.
+  const [waitingCode, setWaitingCode] = useState(null);
   const clientRef = useRef(null);
   const toastTimerRef = useRef(null);
 
@@ -49,16 +52,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // paired → create the game client and switch to the game screen.
+    // paired → switch to the game screen.
     // A5 URL sync (main.js:92-94): `paired` carries the room code — reflect it
     // in the URL via replaceState (no history entry: back/forward never
     // re-triggers a rejoin). Player chips stay out of scope (sync scope).
+    // round-2 FIX-join (doc 10 §3 Fix 1): create the client ONLY when none is
+    // live. Disposing+swapping here froze the creator's GameScreen — the ref
+    // mutation never re-renders, and setView('game') eager-bails out when the
+    // view is already 'game'.
     const onPaired = (payload) => {
       if (payload?.code) {
         history.replaceState(null, '', `/?room=${encodeURIComponent(payload.code)}`);
       }
-      disposeClient(); // safety: never leave a stale client behind
-      clientRef.current = createGameClient();
+      if (!clientRef.current) {
+        // quick-match / deep-link join / post-Home: no live client — create it.
+        // The view transition (lobby→game) re-renders GameScreen with it.
+        clientRef.current = createGameClient();
+      }
+      // Room flow: the client created at room:created is ALREADY live and its
+      // core handles 'paired' (reduce.js:105-109: opponentUsername + pairedMode)
+      // → notify → GameScreen re-renders. Do NOT dispose/swap here.
+      setWaitingCode(null); // joiner arrived — drop the waiting overlay (Fix 2)
       setView('game');
     };
 
@@ -72,6 +86,7 @@ export default function App() {
       }
       disposeClient(); // safety: never leave a stale client behind
       clientRef.current = createGameClient();
+      setWaitingCode(code); // round-2 FIX-join (doc 10 §3 Fix 2): waiting overlay
       setView('game');
     };
 
@@ -82,6 +97,7 @@ export default function App() {
     // user decision ~00:38) — replaces the legacy trailing sentence.
     const onGameLeft = (payload = {}) => {
       disposeClient();
+      setWaitingCode(null); // round-2 FIX-join: leave the waiting state
       setView('lobby');
       showToast(`${payload?.username ?? 'Your opponent'} left`);
     };
@@ -180,6 +196,7 @@ export default function App() {
     socket.emit('game:leave');            // main.js:134 — no payload
     history.replaceState(null, '', '/');  // main.js:137 — A5 URL clear
     disposeClient();                      // Q3: user-approved
+    setWaitingCode(null);                 // round-2 FIX-join: clear waiting state
     setView('lobby');
   }, [disposeClient]);
 
@@ -195,6 +212,13 @@ export default function App() {
         <section id="screen-game" aria-labelledby="game-title">
           <h1 id="game-title" className="visually-hidden">Game</h1>
           <GameScreen client={clientRef.current} onHome={handleHome} />
+          {view === 'game' && waitingCode && (
+            <div className="waiting-overlay" role="status">
+              <p className="waiting-title">Waiting for the other player…</p>
+              <p>Room code: <strong className="waiting-code">{waitingCode}</strong></p>
+              <p>Share the code — or send the link in your address bar (?room={waitingCode}).</p>
+            </div>
+          )}
         </section>
       ) : (
         <section id="screen-lobby" aria-labelledby="lobby-title">

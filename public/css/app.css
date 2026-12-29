@@ -528,3 +528,60 @@ button:disabled {
   /* flex default is stretch — the send button grew to fit the row */
   #guess-form { align-items: center; }
 }
+
+/* --- round-2 FIX-join — creator waiting overlay (doc 10 §3 Fix 2) -------
+ * Append-only section. Dim veil + centered card over the game section until
+ * 'paired' arrives. The veil rides on body:has(.waiting-overlay)::before
+ * (z-index 69 — above every existing layer, max so far 60 #quit-notice) and
+ * sits BELOW the card (z-index 70); the card itself keeps the plain
+ * #round-banner treatment (fixed + centered, surface, thick border, wobble
+ * radius, hard shadow). Tokens only — no new colors (veil = ink at 50%
+ * via opacity), no new fonts. */
+body:has(.waiting-overlay)::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 69;
+  background: var(--c-ink);
+  opacity: 0.5;
+}
+
+.waiting-overlay {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 70;
+  max-width: min(90vw, 460px);
+  padding: 28px 32px;
+  background: var(--c-surface);
+  border: var(--border-w) solid var(--border-color);
+  border-radius: var(--radius-wobble-a);
+  box-shadow: var(--shadow-hard-lg);
+  text-align: center;
+}
+
+.waiting-overlay p {
+  margin: 0 0 14px;
+}
+
+.waiting-overlay p:last-child {
+  margin-bottom: 0;
+}
+
+.waiting-title {
+  font-family: var(--font-display);
+  font-size: 1.15em; /* matches #round-banner p */
+}
+
+.waiting-code {
+  font-family: var(--font-display);
+  font-size: 1.5em;
+  color: var(--c-purple);
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 639px) {
+  .waiting-overlay { padding: 20px 18px; }
+  .waiting-title { font-size: 1em; } /* mirrors the 639px text-size step */
+}
