@@ -477,12 +477,13 @@ export function register(io, { now } = {}) {
   const effectiveTimer = (socketId) =>
     prefs.prefs.has(socketId) ? prefs.get(socketId) : RULES.DEFAULT_TIMER_SECONDS
 
-  // SYNC games only (async-play step 4): one shared timer from BOTH players'
-  // stored preferences; on conflict the shorter wins (null = Infinity).
-  // Both-null -> unlimited. Async rooms take the CREATOR's duration instead
-  // (S2b, doc 13 §1.3-2 — see the async branch in startGame); quick-match
-  // pairs share one duration via the S2a queue, so min-of-both is the same
-  // value for them anyway.
+  // SYNC QUICK-MATCH only (async-play steps 4/4b): one shared timer from
+  // BOTH players' stored preferences; on conflict the shorter wins
+  // (null = Infinity). Both-null -> unlimited. Room-constructed games —
+  // sync AND async — take the CREATOR's duration instead (S2b, doc 13
+  // §1.3-2 — async branch in startGame, sync GameRoom ctor below);
+  // quick-match pairs share one duration via the S2a queue, so min-of-both
+  // is the same value for them anyway.
   const gameTimerSeconds = (idA, idB) => {
     const rank = (t) => (t === null ? Infinity : t)
     const min = Math.min(rank(effectiveTimer(idA)), rank(effectiveTimer(idB)))
@@ -851,7 +852,14 @@ export function register(io, { now } = {}) {
         { id: idA, username: profiles.get(idA).username },
         { id: idB, username: profiles.get(idB).username },
       ],
-      timerSeconds: gameTimerSeconds(idA, idB),
+      // Async-play step 4b (out-of-plan, user-approved): room-constructed
+      // SYNC games use the ROOM CREATOR's effective timer — idA is res.host
+      // from room:join. The `code` param is non-null ONLY for room games
+      // (match:quick passes code=null, H:~1017); quick match keeps
+      // min-of-both, which equals the common duration by the S2a
+      // same-duration queue guarantee (doc 13 §1.3-1/2).
+      timerSeconds:
+        code !== null ? effectiveTimer(idA) : gameTimerSeconds(idA, idB),
       advanceDelayMs,
       onEvent: (name, payload, playerIndex) => {
         if (playerIndex === 0 || playerIndex === 1) {
