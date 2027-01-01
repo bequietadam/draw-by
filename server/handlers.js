@@ -606,9 +606,20 @@ export function register(io, { now } = {}) {
       // holds until now). `after.lastResult.word` is the ENDED round's word
       // (after.word would be the NEW round's). New event — sync turn:end
       // untouched; sync games never receive round:end.
+      // Phase-2 step 6 (doc 13 §3.1 S5): ADDITIVE round:end payload —
+      // `points` (points awarded this round; 0 on timeout) + `score`
+      // (cumulative scores, player0/player1 seat order, username-keyed —
+      // mirrors the sync turn:end score shape, game.js #onTurnEnded).
+      // Existing fields and the event name are unchanged (doc 13 §3.4:
+      // smoke-async round:end assertions keep passing).
       broadcast(entry, 'round:end', {
         reason: 'timeout',
         word: after.lastResult?.word ?? null,
+        points: after.lastResult?.points ?? 0,
+        score: entry.players.map((playerSocketId, i) => ({
+          username: profiles.get(playerSocketId)?.username ?? '',
+          points: after.score[i],
+        })),
       })
       if (after.phase !== 'playing') {
         // Game over: minimal final-state broadcast (same payload as 11a-i).
@@ -1225,10 +1236,20 @@ export function register(io, { now } = {}) {
           // (advance swaps roles); `after.lastResult.word` is the ENDED round's
           // word (after.word would be the NEW round's). New event — sync
           // turn:end untouched; sync games never receive round:end.
+          // Phase-2 step 6 (doc 13 §3.1 S5): ADDITIVE round:end payload —
+          // `points` (points the guesser earned this round) + `score`
+          // (cumulative scores, player0/player1 seat order, username-keyed —
+          // mirrors the sync turn:end score shape, game.js #onTurnEnded).
+          // Existing fields and the event name are unchanged.
           broadcast(entry, 'round:end', {
             reason: 'correct',
             word: after.lastResult?.word ?? null,
             guesserUsername: profiles.get(entry.players[before.guesser])?.username ?? '',
+            points: after.lastResult?.points ?? 0,
+            score: entry.players.map((playerSocketId, i) => ({
+              username: profiles.get(playerSocketId)?.username ?? '',
+              points: after.score[i],
+            })),
           })
           // Correct guess — notify (word-free guesser views; drawer copies
           // may carry the word — turn:start discipline).
