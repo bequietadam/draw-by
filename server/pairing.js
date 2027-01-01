@@ -11,6 +11,13 @@
 // any other value is normalized to 'sync' (fail-safe). Room records carry
 // the creator's mode; joiners silently inherit it.
 //
+// Timer duration (async-play phase 2 step 3, doc 13 §1.3-1/§2.9/§3.1 S2):
+// queues are additionally bucketed BY TIMER DURATION within each mode — a
+// quick match only pairs players with equal timerSeconds. null/undefined
+// (unlimited) forms ONE shared bucket, so both-null players match as "same
+// (unlimited) duration" (Q-4.7). Omitted duration stays backward-compatible:
+// legacy callers keep pairing with anyone (single unlimited bucket).
+//
 // Room lifecycle (step 5 decision): a room is NOT destroyed when the pair is
 // complete — it stays alive until both players have left(). leave() removes
 // the player from the queue and/or their room; a room with zero players left
@@ -29,7 +36,19 @@ function normalizeMode(mode) {
   return mode === 'async' ? 'async' : 'sync';
 }
 
-/** @type {Map<string, string[]>} socket ids waiting for a quick match, per mode (FIFO within each mode) */
+/**
+ * Queue-bucket key for a player's timer duration (step 3 / S2a, doc 13 §1.3-1).
+ * Quick match only pairs players with equal timerSeconds, so the queue is
+ * bucketed BY DURATION within each mode. null/undefined (unlimited / not
+ * provided) collapse to one 'unlimited' bucket — Q-4.7 (user 2027-01-01):
+ * both-null-duration players ARE matchable as "same (unlimited) duration".
+ * Timed durations bucket by their numeric value, so 30 never pairs with 60.
+ */
+function durationKey(timerSeconds) {
+  return timerSeconds === null || timerSeconds === undefined ? 'unlimited' : String(timerSeconds);
+}
+
+/** @type {Map<string, string[]>} socket ids waiting for a quick match, per mode+duration bucket (FIFO within each) */
 const queues = new Map();
 /** @type {Map<string, {host: string|null, guest: string|null, mode: string}>} live rooms by code */
 const rooms = new Map();
@@ -45,11 +64,12 @@ function generateCode() {
   return code;
 }
 
-function queueFor(mode) {
-  let q = queues.get(mode);
+function queueFor(mode, timerSeconds) {
+  const key = `${normalizeMode(mode)}|${durationKey(timerSeconds)}`;
+  let q = queues.get(key);
   if (!q) {
     q = [];
-    queues.set(mode, q);
+    queues.set(key, q);
   }
   return q;
 }
@@ -73,19 +93,23 @@ function removeFromQueues(socketId) {
 }
 
 /**
- * FIFO quick match within one mode — call when a player wants to be matched.
- * Returns the two paired socket ids [first, second] (FIFO order) once the
- * mode's queue holds >= 2 players; otherwise null (still waiting, or the
- * socket was already queued / already in a room). Mode defaults to 'sync'
+ * FIFO quick match within one mode AND timer duration — call when a player
+ * wants to be matched. Only players with EQUAL timerSeconds pair (doc 13
+ * §1.3-1 / §3.1 S2): the queue is bucketed by durationKey, so a 30s waiter
+ * never pairs with a 60s or unlimited waiter. null/undefined (unlimited /
+ * not provided) share one bucket — both-null players match per Q-4.7.
+ * Returns the two paired socket ids [first, second] (FIFO order) once that
+ * mode+duration bucket holds >= 2 players; otherwise null (still waiting, or
+ * the socket was already queued / already in a room). Mode defaults to 'sync'
  * when omitted; only exactly 'async' selects the async pool — any other
  * value normalizes to 'sync' (fail-safe, A1). NO cross-mode fallback: a
  * sync waiter and an async waiter never pair; each waits indefinitely for
- * a same-mode partner.
+ * a same-mode, same-duration partner.
  */
-export function quickMatch(socketId, mode) {
+export function quickMatch(socketId, mode, timerSeconds) {
   const m = normalizeMode(mode);
   if (queuedAnywhere(socketId) || playerRoom.has(socketId)) return null;
-  const q = queueFor(m);
+  const q = queueFor(m, timerSeconds);
   q.push(socketId);
   if (q.length < 2) return null;
   const first = q.shift();
