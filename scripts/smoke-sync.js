@@ -24,6 +24,16 @@
 // reason on failure. Hard overall deadline + per-step timeouts + exit-hook
 // child kill: the script never hangs and never leaves an orphan server.
 //
+// Step-2 audit note (PLAN-async-play P6, 2027-01-01): this script is
+// turn-count-agnostic by construction — NO hardcoded turn total ever existed
+// in this file on this branch (the plan's "hardcoded 180-total" premise was
+// stale). Expectations derive from the wire: totalTurns comes from the
+// turn:start `turns` field; the per-turn and total scoring assertions derive
+// from it + TIMER_SECONDS. Verified SYNC-OK under TURNS=10 (step 1, c703a0a)
+// with strength intact (per-turn remaining-seconds points, word secrecy on
+// both copies, total consistency). Comment-only change: ZERO assertion
+// modifications.
+//
 // Usage: node scripts/smoke-sync.js
 
 import { spawn } from 'node:child_process'
