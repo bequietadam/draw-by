@@ -477,8 +477,12 @@ export function register(io, { now } = {}) {
   const effectiveTimer = (socketId) =>
     prefs.prefs.has(socketId) ? prefs.get(socketId) : RULES.DEFAULT_TIMER_SECONDS
 
-  // One shared timer per game from BOTH players' stored preferences; on
-  // conflict the shorter wins (null = Infinity). Both-null -> unlimited.
+  // SYNC games only (async-play step 4): one shared timer from BOTH players'
+  // stored preferences; on conflict the shorter wins (null = Infinity).
+  // Both-null -> unlimited. Async rooms take the CREATOR's duration instead
+  // (S2b, doc 13 §1.3-2 — see the async branch in startGame); quick-match
+  // pairs share one duration via the S2a queue, so min-of-both is the same
+  // value for them anyway.
   const gameTimerSeconds = (idA, idB) => {
     const rank = (t) => (t === null ? Infinity : t)
     const min = Math.min(rank(effectiveTimer(idA)), rank(effectiveTimer(idB)))
@@ -802,7 +806,14 @@ export function register(io, { now } = {}) {
     if (entry.mode === 'async' || !(sockets.has(idA) && sockets.has(idB))) {
       const asyncCode = ensureAsyncCode(entry)
       asyncRooms.add(asyncCode)
-      const state = createGame({ timerSeconds: gameTimerSeconds(idA, idB) })
+      // Async-play step 4 (S2b, doc 13 §1.3-2): async rooms use the ROOM
+      // CREATOR's timer duration — idA is res.host from room:join — instead
+      // of min-of-both. Quick-match pairs share ONE duration via the S2a
+      // queue, so idA's effective timer is their shared value too. null
+      // (unlimited) is passed through as-is: RULES.UNLIMITED === null and
+      // createGame treats it as unlimited. The sync GameRoom below keeps
+      // min-of-both (sync semantics unchanged).
+      const state = createGame({ timerSeconds: effectiveTimer(idA) })
       const record = startAsyncTurn({ state, subPhase: 'drawing', endsAt: null })
       getStore().set(asyncCode, record) // bare code = async state; ':rec' = recordings
       // Turn info for the connected player — mirror GameRoom's targeted
@@ -999,7 +1010,10 @@ export function register(io, { now } = {}) {
     socket.on('match:quick', (payload = {}) => {
       if (!profiles.has(socket.id)) return
       const mode = normalizeMode(payload?.mode)
-      const pair = pairing.quickMatch(socket.id, mode)
+      // Async-play step 4 (step-3 gap fix): pass the player's EFFECTIVE timer
+      // (unset -> DEFAULT_TIMER_SECONDS; stored null -> unlimited bucket) into
+      // the S2a same-duration queue — without it the queue key is inert.
+      const pair = pairing.quickMatch(socket.id, mode, effectiveTimer(socket.id))
       if (pair) startGame(pair[0], pair[1], null, mode)
     })
 
