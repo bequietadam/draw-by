@@ -1186,6 +1186,14 @@ export function register(io, { now } = {}) {
         if (!record?.state || record.state.phase !== 'playing') return
         if (typeof record.endsAt === 'number' && Date.now() >= record.endsAt) return // expired; the sweeper handles it (drawing-phase expiry AUTO-SEALS — step 15e)
         if (entry.players[record.state.guesser] !== socket.id) return // guesser only
+        // Phase-2 step 5 (doc 13 §3.1 S4): guesses are only accepted while
+        // the guessing sub-phase is live AND the guesser has started the
+        // round timer — otherwise SILENT DROP (room unchanged, no relay to
+        // the drawer, no error event to the guesser). guessTurn already
+        // rejects pre-start guesses internally (asyncRound.js D-4, AR:131) —
+        // this handler-level guard also covers the drawing-phase case, which
+        // guessTurn would otherwise fall through to applyGuess.
+        if (record.subPhase !== 'guessing' || record.guessStarted !== true) return
         // Normalize exactly like the sync path (trim -> lowercase -> strip
         // non-letters); applyGuess normalizes again (idempotent).
         const text =
